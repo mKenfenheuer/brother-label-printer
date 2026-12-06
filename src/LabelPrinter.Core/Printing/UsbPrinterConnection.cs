@@ -165,19 +165,6 @@ internal sealed class UsbPrinterConnection : IDisposable
         }
     }
 
-    /// <summary>Sends as much of <paramref name="data"/> as the printer accepts within the timeout.</summary>
-    /// <returns>The number of bytes sent; less than the length on timeout.</returns>
-    public int WriteSome(byte[] data, int timeoutMs)
-    {
-        var rc = LibUsb.libusb_bulk_transfer(_handle, EndpointOut, data, data.Length, out var written, (uint)timeoutMs);
-        if (rc == LibUsb.Success || rc == LibUsb.ErrorTimeout)
-        {
-            return written;
-        }
-
-        throw new PrinterException("usb", $"Write failed: {LibUsb.ErrorName(rc)} ({written}/{data.Length} bytes)");
-    }
-
     /// <summary>Reads whatever the printer sends within the timeout (0 bytes on timeout).</summary>
     public int Read(byte[] buffer, int timeoutMs)
     {

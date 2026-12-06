@@ -295,6 +295,7 @@ public sealed class UsbPrinterManager : BackgroundService
 
             if (progress.Error is { } error)
             {
+                _logger.LogWarning("{Printer} reported an error after {Completed} of {Copies} labels: {Type}, errors {Errors}", entry.Info.Name, progress.Completed, options.Copies, error.Type, string.Join(", ", error.Errors));
                 return (new PrintResult(false, "perr.printerError", string.Join(", ", error.Errors)), state);
             }
 
@@ -333,7 +334,6 @@ public sealed class UsbPrinterManager : BackgroundService
     /// </summary>
     private JobProgress RunJob(UsbPrinterConnection connection, Entry entry, byte[] job, int copies, TimeSpan timeout, Stopwatch watch)
     {
-        const int ChunkSize = 16 * 1024;
         var progress = new JobProgress(copies);
         using var updates = new BlockingCollection<PrinterStatus>();
         using var stop = new CancellationTokenSource();
@@ -361,35 +361,43 @@ public sealed class UsbPrinterManager : BackgroundService
             progress.Add(update);
         }
 
+        void StopReader()
+        {
+            stop.Cancel();
+            try
+            {
+                reader.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException ex) when (ex.InnerException is PrinterException)
+            {
+                _logger.LogDebug("Status reader stopped: {Message}", ex.InnerException.Message);
+            }
+
+            while (updates.TryTake(out var update))
+            {
+                Take(update);
+            }
+        }
+
         try
         {
-            var chunk = new byte[ChunkSize];
-            var offset = 0;
-            while (offset < job.Length && progress.Error is null)
+            // One uninterrupted transfer: the printer pauses it while it prints, and cancelling a
+            // paused write on a timeout can lose data (seen on the Raspberry Pi 3 USB controller).
+            try
             {
-                if (watch.Elapsed > timeout)
+                connection.Write(job, (int)Math.Max(1000, (timeout - watch.Elapsed).TotalMilliseconds));
+                progress.AllSent = true;
+            }
+            catch (PrinterException)
+            {
+                // A printer error stops the transfer; report the printer's error instead of the timeout.
+                StopReader();
+                if (progress.Error is null)
                 {
-                    throw new PrinterException("usb", $"The printer accepted only {offset} of {job.Length} bytes.");
+                    throw;
                 }
 
-                var length = Math.Min(ChunkSize, job.Length - offset);
-                if (chunk.Length != length)
-                {
-                    chunk = new byte[length];
-                }
-
-                Array.Copy(job, offset, chunk, 0, length);
-                offset += connection.WriteSome(chunk, 1000);
-                progress.AllSent = offset >= job.Length;
-                while (updates.TryTake(out var update))
-                {
-                    Take(update);
-                }
-
-                if (reader.IsFaulted)
-                {
-                    break;
-                }
+                return progress;
             }
 
             while (!progress.Finished && watch.Elapsed < timeout && !updates.IsCompleted)
@@ -402,20 +410,7 @@ public sealed class UsbPrinterManager : BackgroundService
         }
         finally
         {
-            stop.Cancel();
-            try
-            {
-                reader.Wait(TimeSpan.FromSeconds(2));
-            }
-            catch (AggregateException ex) when (ex.InnerException is PrinterException)
-            {
-                _logger.LogDebug("Status reader stopped: {Message}", ex.InnerException.Message);
-            }
-        }
-
-        while (updates.TryTake(out var rest))
-        {
-            Take(rest);
+            StopReader();
         }
 
         return progress;
