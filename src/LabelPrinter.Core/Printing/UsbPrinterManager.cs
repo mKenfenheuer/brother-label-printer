@@ -297,6 +297,7 @@ public sealed class UsbPrinterManager : BackgroundService
                     continue;
                 }
 
+                _logger.LogDebug("Status from {Printer}: {Type}, phase {Phase}", entry.Info.Id, update.Type, update.Phase);
                 state = FromStatus(entry, update, busy: false);
                 if (update.Type == StatusType.Error || update.HasError)
                 {
@@ -309,7 +310,21 @@ public sealed class UsbPrinterManager : BackgroundService
                 }
             }
 
-            state = state with { State = state.Errors.Count > 0 ? PrinterState.Error : PrinterState.Ready };
+            if (completed < options.Copies)
+            {
+                // No completion message for every label: ask the printer for its current state instead of guessing.
+                _logger.LogInformation("Printed {Completed} of {Copies} confirmed after {Seconds:0} s; querying status", completed, options.Copies, watch.Elapsed.TotalSeconds);
+                try
+                {
+                    state = FromStatus(entry, connection.RequestStatus(), busy: false);
+                }
+                catch (PrinterException ex)
+                {
+                    _logger.LogDebug("Status after print failed: {Message}", ex.Message);
+                }
+            }
+
+            state = state with { State = state.Errors.Count > 0 ? PrinterState.Error : state.State == PrinterState.Printing ? PrinterState.Ready : state.State };
             return completed >= options.Copies
                 ? (new PrintResult(true, "print.done"), state)
                 : (new PrintResult(true, "print.sent"), state);

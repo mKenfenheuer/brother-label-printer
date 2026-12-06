@@ -10,6 +10,7 @@ internal sealed class UsbPrinterConnection : IDisposable
     private const byte EndpointOut = 0x02;
     private const byte EndpointIn = 0x81;
 
+    private readonly StatusStream _status = new();
     private IntPtr _handle;
     private bool _claimed;
 
@@ -183,36 +184,30 @@ internal sealed class UsbPrinterConnection : IDisposable
         for (var i = 0; i < 10 && Read(buffer, 20) > 0; i++)
         {
         }
+
+        _status.Clear();
     }
 
-    /// <summary>Reads the next complete 32-byte status block.</summary>
+    /// <summary>
+    /// Returns the next status block. Blocks that arrived together with an earlier one stay buffered
+    /// for the next call instead of being lost.
+    /// </summary>
     public PrinterStatus? ReadStatus(int timeoutMs)
     {
-        var collected = new List<byte>(64);
+        if (_status.TryTake(out var status))
+        {
+            return status;
+        }
+
         var buffer = new byte[64];
         var watch = Stopwatch.StartNew();
         while (watch.ElapsedMilliseconds < timeoutMs)
         {
             var read = Read(buffer, 100);
-            for (var i = 0; i < read; i++)
+            _status.Append(buffer.AsSpan(0, read));
+            if (_status.TryTake(out status))
             {
-                collected.Add(buffer[i]);
-            }
-
-            // Re-synchronize on the 0x80 0x20 0x42 header.
-            while (collected.Count > 0 && collected[0] != 0x80)
-            {
-                collected.RemoveAt(0);
-            }
-
-            if (collected.Count >= PrinterStatus.Length)
-            {
-                var block = collected.GetRange(0, PrinterStatus.Length).ToArray();
-                collected.RemoveRange(0, PrinterStatus.Length);
-                if (PrinterStatus.TryParse(block, out var status))
-                {
-                    return status;
-                }
+                return status;
             }
         }
 

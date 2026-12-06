@@ -119,6 +119,38 @@ public class PrinterProtocolTests
         Assert.True(rotated[1, 0]); // top right
     }
 
+    [Fact]
+    public void StatusStream_KeepsSecondBlockOfOneTransfer()
+    {
+        // "Phase change" and "printing completed" arrive in one 64-byte USB transfer.
+        var phase = Ql600Status[..PrinterStatus.Length];
+        phase[18] = (byte)StatusType.PhaseChange;
+        var done = Ql600Status[..PrinterStatus.Length];
+        done[18] = (byte)StatusType.PrintingCompleted;
+
+        var stream = new StatusStream();
+        stream.Append([.. phase, .. done]);
+
+        Assert.True(stream.TryTake(out var first));
+        Assert.Equal(StatusType.PhaseChange, first!.Type);
+        Assert.True(stream.TryTake(out var second));
+        Assert.Equal(StatusType.PrintingCompleted, second!.Type);
+        Assert.False(stream.TryTake(out _));
+    }
+
+    [Fact]
+    public void StatusStream_SkipsNoiseAndJoinsSplitBlocks()
+    {
+        var block = Ql600Status[..PrinterStatus.Length];
+        var stream = new StatusStream();
+        stream.Append([0x00, 0x80, 0x13, .. block.AsSpan(0, 10)]);
+        Assert.False(stream.TryTake(out _));
+        stream.Append(block.AsSpan(10));
+        Assert.True(stream.TryTake(out var status));
+        Assert.Equal("QL-600", status!.ModelName);
+        Assert.Equal(0, stream.Buffered);
+    }
+
     private static int IndexOf(byte[] data, byte[] pattern)
     {
         for (var i = 0; i <= data.Length - pattern.Length; i++)

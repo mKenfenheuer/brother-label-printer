@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <!-- Keep in step with label_designer/config.yaml and custom_components/brother_label/manifest.json. -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
   </PropertyGroup>
 </Project>

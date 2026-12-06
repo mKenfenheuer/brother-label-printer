@@ -231,6 +231,24 @@ async def test_options_add_sidebar_panel(hass: HomeAssistant, aioclient_mock) ->
     assert panel.config["url"] == "http://pi.local:5080"
 
 
+async def test_polls_faster_while_printing(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock)
+    coordinator = entry.runtime_data
+    assert coordinator.update_interval.total_seconds() == 10
+
+    printing = {**INFO, "printers": [{**INFO["printers"][0], "state": "printing"}]}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{URL}/api/v1/info", json=printing)
+    await coordinator.async_refresh()
+    assert coordinator.update_interval.total_seconds() == 2
+    assert hass.states.get("sensor.ql_600_000a1b234567_status").state == "printing"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{URL}/api/v1/info", json=INFO)
+    await coordinator.async_refresh()
+    assert coordinator.update_interval.total_seconds() == 10
+
+
 async def test_unload(hass: HomeAssistant, aioclient_mock) -> None:
     entry = await _setup(hass, aioclient_mock)
     assert await hass.config_entries.async_unload(entry.entry_id)

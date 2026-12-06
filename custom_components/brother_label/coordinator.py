@@ -11,7 +11,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PrintServerAuthError, PrintServerClient, PrintServerError
-from .const import DOMAIN, SCAN_INTERVAL
+from .const import DOMAIN, PRINTING_SCAN_INTERVAL, SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,11 +34,15 @@ class PrintServerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            return await self.client.info()
+            data = await self.client.info()
         except PrintServerAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except PrintServerError as err:
             raise UpdateFailed(str(err)) from err
+        # Follow a running print closely, so "printing" ends in Home Assistant when the printer is done.
+        printing = any(p.get("state") == "printing" for p in data.get("printers", []))
+        self.update_interval = PRINTING_SCAN_INTERVAL if printing else SCAN_INTERVAL
+        return data
 
     @property
     def server_id(self) -> str:

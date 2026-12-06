@@ -14,6 +14,7 @@ SOURCE_SERVER = "server"
 SOURCE_ADDON = "addon"
 
 SCAN_INTERVAL = timedelta(seconds=10)
+PRINTING_SCAN_INTERVAL = timedelta(seconds=2)
 
 PRINTER_STATES = ["ready", "printing", "no_media", "error", "offline"]
 
