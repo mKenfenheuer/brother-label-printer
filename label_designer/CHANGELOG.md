@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- The designer works on phones and in the Home Assistant app: a compact top bar, the label fitted to the screen width, the print bar pinned to the bottom, larger touch targets, and no zooming into fields on iOS. The box list and the printer list use one column.
+- Print jobs are sent in one transfer again. 1.0.2 split them into pieces with a short timeout; cancelling a piece could corrupt the job, and the printer stopped after the first label.
+- The printer's pause between two labels no longer counts as the end of the job, so the state stays "printing" until the last label is out.
+
 ## 1.0.2
 
 - Print jobs with several labels end as soon as the last label is out. The printer dropped the completion messages of earlier labels while the job was still being sent, so the server waited for its timeout. The server now reads the status messages while it sends, and also treats the printer going back to "waiting for data" as the end of the job.

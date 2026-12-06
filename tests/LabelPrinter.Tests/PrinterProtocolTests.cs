@@ -189,6 +189,25 @@ public class PrinterProtocolTests
     }
 
     [Fact]
+    public void JobProgress_PauseBetweenLabelsIsNotTheEnd()
+    {
+        // QL-600 log, 3 labels: the messages arrive in one batch after the job was sent.
+        var progress = new JobProgress(3) { AllSent = true };
+        progress.Add(Status(StatusType.PhaseChange, phase: 1));
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        progress.Add(Status(StatusType.PhaseChange, phase: 0));
+        Assert.True(progress.Idle);
+        progress.Add(Status(StatusType.PhaseChange, phase: 1)); // next label starts
+        Assert.False(progress.Finished);
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        progress.Add(Status(StatusType.PhaseChange, phase: 0));
+        progress.Add(Status(StatusType.PhaseChange, phase: 1));
+        Assert.False(progress.Finished);
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        Assert.True(progress.Finished);
+    }
+
+    [Fact]
     public void JobProgress_IdleWithoutAnyLabelIsNotTheEnd()
     {
         var progress = new JobProgress(1) { AllSent = true };

@@ -12,7 +12,7 @@
 </head>
 
 <body>
-    <Routes @rendermode="PageRenderMode" Lang="@_lang" />
+    <Routes @rendermode="PageRenderMode" Lang="@_lang" Compact="@_compact" />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
@@ -23,6 +23,7 @@
     private HttpContext? HttpContext { get; set; }
 
     private string _lang = "de";
+    private bool _compact;
 
     private string BaseHref => $"{HttpContext?.Request.PathBase}/";
 
@@ -34,6 +35,24 @@
         var cookie = FirstCookie(HttpContext?.Request.Headers.Cookie.ToString(), "lang");
         var accept = HttpContext?.Request.Headers.AcceptLanguage.ToString() ?? string.Empty;
         _lang = cookie is "de" or "en" ? cookie : accept.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "de";
+        _compact = IsPhone(HttpContext?.Request.Headers);
+    }
+
+    /// <summary>Phones, including the Home Assistant app: client hint or "Mobile" in the user agent (iPads report a desktop browser).</summary>
+    private static bool IsPhone(IHeaderDictionary? headers)
+    {
+        if (headers is null)
+        {
+            return false;
+        }
+
+        if (headers["Sec-CH-UA-Mobile"].ToString() == "?1")
+        {
+            return true;
+        }
+
+        var agent = headers.UserAgent.ToString();
+        return agent.Contains("Mobi", StringComparison.Ordinal) || agent.Contains("iPhone", StringComparison.Ordinal);
     }
 
     /// <summary>

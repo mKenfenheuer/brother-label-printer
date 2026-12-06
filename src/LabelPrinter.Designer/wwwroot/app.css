@@ -184,7 +184,7 @@ main { height: calc(100vh - var(--topbar)); }
 .library { height: 100%; overflow-y: auto; }
 .library .toolbar { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .library .search { max-width: 420px; margin: 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; padding: 20px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; padding: 20px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
 .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .thumb { background: #e9e7e1; padding: 14px; display: flex; justify-content: center; align-items: center; height: 170px; cursor: pointer; }
@@ -205,7 +205,7 @@ main { height: calc(100vh - var(--topbar)); }
 .printers-page .toolbar { padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .printers-page h2 { margin: 0; font-size: 18px; }
 .backend-list, .printer-forms { display: grid; gap: 16px; padding: 20px 20px 0; }
-.printer-forms { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+.printer-forms { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); align-items: start; }
 .backend { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .backend header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .backend header img { width: 22px; height: 22px; }
@@ -230,10 +230,80 @@ a.printer-badge { text-decoration: none; }
 
 @media (max-width: 1100px) {
     main { height: auto; }
-    .designer { grid-template-columns: 1fr; height: auto; }
+    .designer { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .panel { overflow: visible; min-width: 0; }
     .panel.left, .panel.right { border: 0; border-bottom: 1px solid var(--line); }
-    .workspace { order: -1; }
-    .stage { min-height: 360px; justify-content: flex-start; align-items: flex-start; }
+    /* Canvas first, then the selected element's properties, then box data. */
+    .workspace { order: -2; }
+    .designer.has-selection .panel.right { order: -1; }
+    .designer:not(.has-selection) .panel.right { display: none; }
+    .stage { min-height: 0; padding: 24px 16px; justify-content: flex-start; align-items: safe center; }
+    .library, .printers-page { height: auto; overflow: visible; }
+}
+
+/* Phones, including the Home Assistant app. */
+@media (max-width: 760px) {
+    :root { --topbar: auto; }
+
+    /* 16 px stops iOS from zooming into a field on focus. */
+    input:not([type=checkbox]):not([type=range]), select, textarea { font-size: 16px; padding: 8px 10px; }
+    button, .button { padding: 8px 12px; min-height: 38px; }
+    button.small, button.chip { min-height: 0; }
+    button.chip { padding: 5px 9px; }
+    input[type=checkbox] { width: 20px; height: 20px; }
+    label.inline { font-size: 14px; }
+
+    .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; height: auto; position: sticky; top: 0; z-index: 10; }
+    .brand span { display: none; }
+    .topbar nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .topbar nav a { padding: 8px 10px; white-space: nowrap; }
+    .topbar .spacer { display: none; }
+    .lang { padding: 6px 9px; }
+    .printer-badge { order: 10; flex: 1 1 100%; max-width: none; justify-content: flex-start; }
+
+    .panel { padding: 14px 12px; }
+    .toolbar { padding: 8px 12px; gap: 6px; }
+    .workspace .toolbar .spacer { flex-basis: 100%; height: 0; }
+    .stage { padding: 16px 12px; }
+    .dims { text-align: center; }
+
+    .print-bar { position: sticky; bottom: 0; z-index: 5; padding: 10px 12px; gap: 8px; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+    .print-bar .printer-select, .print-bar > a.button { flex: 1 1 100%; max-width: none; justify-content: center; }
+    .print-bar label.inline { flex: none; }
+    .print-bar button.big { flex: 1; justify-content: center; }
+    .print-bar .notice { flex: 1 1 100%; }
+
+    .template-grid, .add-grid { grid-template-columns: 1fr 1fr; }
+    .grid4 { grid-template-columns: 1fr 1fr; gap: 0 10px; }
+    .segmented button { padding: 8px 4px; }
+    .actions button { flex: 1 1 auto; justify-content: center; }
+
+    .library .toolbar { flex-wrap: wrap; padding: 10px 12px; }
+    .library .search { max-width: none; flex: 1 1 100%; }
+    .library .toolbar .spacer { display: none; }
+    .library .printer-select { flex: 1 1 100%; max-width: none; }
+    .cards { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
+    .thumb { height: auto; max-height: 220px; }
+    .card-actions button { flex: 1 1 auto; justify-content: center; }
+
+    .printers-page .toolbar { padding: 10px 12px; }
+    .backend-list, .printer-forms { padding: 12px 12px 0; gap: 12px; }
+    .printer-forms { grid-template-columns: 1fr; }
+    .backend { padding: 12px; }
+    .backend header { flex-wrap: wrap; }
+    /* Printer table as one block per printer. */
+    .backend thead { display: none; }
+    .backend table, .backend tbody { display: block; }
+    .backend tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .backend tr:last-child { border-bottom: 0; }
+    .backend td { display: block; padding: 0; border: 0; }
+    .backend td:nth-child(3), .backend td:nth-child(4) { grid-column: 1 / -1; color: var(--muted); }
+    .backend td:last-child { grid-column: 1 / -1; }
+    .backend td:last-child button { width: 100%; justify-content: center; }
+
+    .modal-backdrop { align-items: stretch; }
+    .icon-picker { width: 100vw; height: 100%; border-radius: 0; }
+    .icon-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
 }
 
 #blazor-error-ui {

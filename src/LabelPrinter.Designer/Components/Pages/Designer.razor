@@ -17,7 +17,7 @@
     return;
 }
 
-<div class="designer">
+<div class="designer @(Selected is null ? "" : "has-selection")">
     @* ---------- left: box data, label, template, add ---------- *@
     <aside class="panel left">
         <section>
@@ -131,10 +131,10 @@
             <div class="spacer"></div>
             <label class="inline"><input type="checkbox" @bind="Session.Snap" /> @L["snap"]</label>
             <label class="inline">@L["zoom"]
-                <select @bind="Session.Zoom">
+                <select @bind="Session.Zoom" @bind:culture="CultureInfo.InvariantCulture" @bind:after="() => Session.ZoomChosen = true">
                     @foreach (var z in ZoomLevels)
                     {
-                        <option value="@z">@((z / 8 * 100).ToString("0"))%</option>
+                        <option value="@F(z)">@((z / 8 * 100).ToString("0"))%</option>
                     }
                 </select>
             </label>
@@ -367,7 +367,10 @@
 
     private sealed record DragState(string ElementId, DragMode Mode, double StartX, double StartY, double X, double Y, double W, double H);
 
-    private static readonly double[] ZoomLevels = [4, 6, 8, 10, 12, 16];
+    private static readonly double[] ZoomLevels = [2.5, 3, 3.5, 4, 5, 6, 8, 10, 12, 16];
+
+    /// <summary>Width a label may take on a phone before the stage scrolls sideways (CSS px).</summary>
+    private const double PhoneStageWidth = 350;
     private static readonly string[] TokensDe = ["{titel}", "{nummer}", "{inhalt}", "{ort}", "{datum}"];
     private static readonly string[] TokensEn = ["{title}", "{number}", "{contents}", "{location}", "{date}"];
 
@@ -440,9 +443,18 @@
             return;
         }
 
+        if (Session.Compact && !Session.ZoomChosen)
+        {
+            Session.Zoom = FitZoom(Doc.DesignWidthMm, PhoneStageWidth);
+        }
+
         _preview = Renderer.RenderDataUrl(Doc);
         _lastRender = DateTime.UtcNow;
     }
+
+    /// <summary>Largest zoom level at which a label of <paramref name="widthMm"/> fits into <paramref name="availablePx"/>.</summary>
+    internal static double FitZoom(double widthMm, double availablePx)
+        => ZoomLevels.Where(z => widthMm * z <= availablePx).DefaultIfEmpty(ZoomLevels[0]).Max();
 
     private void Changed()
     {

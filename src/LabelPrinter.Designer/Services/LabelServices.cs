@@ -18,6 +18,12 @@ public sealed class EditorSession
 
     public double Zoom { get; set; } = 8;
 
+    /// <summary>The user picked a zoom level; until then a phone gets the level that fits the screen.</summary>
+    public bool ZoomChosen { get; set; }
+
+    /// <summary>Opened on a phone (from the user agent): fit the label to the screen width.</summary>
+    public bool Compact { get; set; }
+
     public bool Snap { get; set; } = true;
 
     /// <summary>Key of the chosen printer (see <see cref="PrinterEntry.Key"/>).</summary>

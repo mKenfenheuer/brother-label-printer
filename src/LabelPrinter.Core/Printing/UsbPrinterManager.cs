@@ -332,6 +332,8 @@ public sealed class UsbPrinterManager : BackgroundService
     /// prints, so sending takes most of the job's time. A second thread reads the status channel
     /// meanwhile; unread messages for earlier labels would otherwise be lost.
     /// </summary>
+    private static readonly TimeSpan IdleQuietTime = TimeSpan.FromSeconds(1.5);
+
     private JobProgress RunJob(UsbPrinterConnection connection, Entry entry, byte[] job, int copies, TimeSpan timeout, Stopwatch watch)
     {
         var progress = new JobProgress(copies);
@@ -400,11 +402,16 @@ public sealed class UsbPrinterManager : BackgroundService
                 return progress;
             }
 
-            while (!progress.Finished && watch.Elapsed < timeout && !updates.IsCompleted)
+            // An idle printer only ends the job if it stays idle: it also pauses between labels.
+            while (progress.Error is null && progress.Completed < copies && watch.Elapsed < timeout && !updates.IsCompleted)
             {
-                if (updates.TryTake(out var update, 200))
+                if (updates.TryTake(out var update, progress.Idle ? IdleQuietTime : TimeSpan.FromMilliseconds(200)))
                 {
                     Take(update);
+                }
+                else if (progress.Idle)
+                {
+                    break;
                 }
             }
         }

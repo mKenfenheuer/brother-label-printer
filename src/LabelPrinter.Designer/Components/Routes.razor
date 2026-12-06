@@ -1,4 +1,5 @@
 ﻿@inject Loc L
+@inject EditorSession Session
 
 <Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
@@ -10,5 +11,12 @@
     [Parameter]
     public string Lang { get; set; } = "de";
 
-    protected override void OnParametersSet() => L.German = Lang != "en";
+    [Parameter]
+    public bool Compact { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        L.German = Lang != "en";
+        Session.Compact = Compact;
+    }
 }
