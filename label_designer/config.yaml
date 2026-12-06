@@ -1,5 +1,5 @@
 name: Label Designer
-version: "1.0.4"
+version: "1.0.5"
 slug: label_designer
 description: Design box labels and print them on Brother QL label printers
 url: https://github.com/mKenfenheuer/brother-label-printer

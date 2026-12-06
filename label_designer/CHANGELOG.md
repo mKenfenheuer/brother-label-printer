@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+- No more sideways scrolling on phones. The printer list in the print bar and the box list was as wide as its longest entry and pushed the page to 455 px; long entries are now cut off.
+- The label preview on phones uses almost the full screen width, so a 94 mm label at 50 % fits a 390 px screen.
+
 ## 1.0.4
 
 - On phones the label preview is hidden by default; "Show label" brings it back together with snap and zoom.

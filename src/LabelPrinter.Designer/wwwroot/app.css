@@ -224,6 +224,8 @@ main { height: calc(100vh - var(--topbar)); }
 .state.printing { background: var(--accent-soft); color: var(--accent); }
 .state.no_media, .state.nomedia { background: var(--warn-soft); color: var(--warn); }
 .state.error, .state.offline { background: var(--error-soft); color: var(--error); }
+/* A select is as wide as its longest option; let it shrink and cut the text instead. */
+select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .printer-select { width: auto; max-width: 340px; margin: 0; }
 a.printer-badge { text-decoration: none; }
 
@@ -269,11 +271,12 @@ a.printer-badge { text-decoration: none; }
     .panel { padding: 14px 12px; }
     .toolbar { padding: 8px 12px; gap: 6px; }
     .workspace .toolbar .spacer { flex-basis: 100%; height: 0; }
-    .stage { padding: 16px 12px; }
+    /* Narrow side padding: a 94 mm label at 50 % (376 px) fits a 390 px phone without scrolling. */
+    .stage { padding: 16px 4px; }
     .dims { text-align: center; }
 
     .print-bar { position: sticky; bottom: 0; z-index: 5; padding: 10px 12px; gap: 8px; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
-    .print-bar .printer-select, .print-bar > a.button { flex: 1 1 100%; max-width: none; justify-content: center; }
+    .print-bar .printer-select, .print-bar > a.button { flex: 1 1 100%; width: 100%; max-width: 100%; justify-content: center; }
     .print-bar label.inline { flex: none; }
     .print-bar button.big { flex: 1; justify-content: center; }
     .print-bar .notice { flex: 1 1 100%; }
@@ -286,7 +289,7 @@ a.printer-badge { text-decoration: none; }
     .library .toolbar { flex-wrap: wrap; padding: 10px 12px; }
     .library .search { max-width: none; flex: 1 1 100%; }
     .library .toolbar .spacer { display: none; }
-    .library .printer-select { flex: 1 1 100%; max-width: none; }
+    .library .printer-select { flex: 1 1 100%; width: 100%; max-width: 100%; }
     .cards { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
     .thumb { height: auto; max-height: 220px; }
     .card-actions button { flex: 1 1 auto; justify-content: center; }
