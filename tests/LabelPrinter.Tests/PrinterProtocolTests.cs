@@ -151,6 +151,60 @@ public class PrinterProtocolTests
         Assert.Equal(0, stream.Buffered);
     }
 
+    private static PrinterStatus Status(StatusType type, byte phase = 0, byte error1 = 0)
+    {
+        var data = Ql600Status[..PrinterStatus.Length];
+        data[8] = error1;
+        data[18] = (byte)type;
+        data[19] = phase;
+        PrinterStatus.TryParse(data, out var status);
+        return status!;
+    }
+
+    [Fact]
+    public void JobProgress_FinishesWhenEveryLabelIsConfirmed()
+    {
+        var progress = new JobProgress(2) { AllSent = true };
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        Assert.False(progress.Finished);
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        Assert.True(progress.Finished);
+        Assert.Null(progress.Error);
+    }
+
+    [Fact]
+    public void JobProgress_FinishesWhenPrinterIsIdleAfterLostConfirmations()
+    {
+        // QL-600 log: 3 labels, only one "printing completed" arrived, then the printer waits for data again.
+        var progress = new JobProgress(3);
+        progress.Add(Status(StatusType.PhaseChange, phase: 1));
+        progress.Add(Status(StatusType.PrintingCompleted, phase: 1));
+        progress.Add(Status(StatusType.PhaseChange, phase: 0));
+        Assert.False(progress.Finished); // job still being sent: the printer may only wait between labels
+
+        progress.AllSent = true;
+        progress.Add(Status(StatusType.PhaseChange, phase: 0));
+        Assert.True(progress.Finished);
+        Assert.Equal(1, progress.Completed);
+    }
+
+    [Fact]
+    public void JobProgress_IdleWithoutAnyLabelIsNotTheEnd()
+    {
+        var progress = new JobProgress(1) { AllSent = true };
+        progress.Add(Status(StatusType.PhaseChange, phase: 0));
+        Assert.False(progress.Finished);
+    }
+
+    [Fact]
+    public void JobProgress_StopsOnError()
+    {
+        var progress = new JobProgress(3);
+        progress.Add(Status(StatusType.Error, error1: 0x01));
+        Assert.True(progress.Finished);
+        Assert.Equal(["NoMedia"], progress.Error!.Errors);
+    }
+
     private static int IndexOf(byte[] data, byte[] pattern)
     {
         for (var i = 0; i <= data.Length - pattern.Length; i++)

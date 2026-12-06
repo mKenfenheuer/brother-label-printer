@@ -97,9 +97,22 @@ public sealed class RemotePrinterBackend : IPrinterBackend, IDisposable
         _http = new HttpClient(handler ?? new HttpClientHandler())
         {
             BaseAddress = new Uri(connection.Url.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(10),
+            // Limits are set per request: status queries are short, a print takes as long as the job.
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
         };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", connection.Token);
+    }
+
+    private static readonly TimeSpan InfoTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The server answers a print request when the printer has finished the job, so the limit grows
+    /// with the number and length of the labels. It stays well above the server's own job limit.
+    /// </summary>
+    internal static TimeSpan PrintTimeout(MonoBitmap image, int copies)
+    {
+        var lengthMm = image.Height / LabelMedia.DotsPerMm;
+        return TimeSpan.FromSeconds(30 + Math.Max(1, copies) * (5 + lengthMm / 20));
     }
 
     public string Key => "srv-" + Connection!.Id;
@@ -120,7 +133,9 @@ public sealed class RemotePrinterBackend : IPrinterBackend, IDisposable
     {
         try
         {
-            using var response = await _http.GetAsync("api/v1/info", cancellationToken);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(InfoTimeout);
+            using var response = await _http.GetAsync("api/v1/info", cts.Token);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 SetOffline("unauthorized");
@@ -128,7 +143,7 @@ public sealed class RemotePrinterBackend : IPrinterBackend, IDisposable
             }
 
             response.EnsureSuccessStatusCode();
-            _info = await response.Content.ReadFromJsonAsync<ServerInfo>(ApiJson.Options, cancellationToken);
+            _info = await response.Content.ReadFromJsonAsync<ServerInfo>(ApiJson.Options, cts.Token);
             Printers = _info?.Printers ?? [];
             Error = _info?.UsbError is null ? null : "libusb";
         }
@@ -161,7 +176,7 @@ public sealed class RemotePrinterBackend : IPrinterBackend, IDisposable
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(30 + options.Copies * 10));
+            cts.CancelAfter(PrintTimeout(image, options.Copies));
             using var response = await _http.PostAsJsonAsync($"api/v1/printers/{Uri.EscapeDataString(printerId)}/print", request, ApiJson.Options, cts.Token);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {

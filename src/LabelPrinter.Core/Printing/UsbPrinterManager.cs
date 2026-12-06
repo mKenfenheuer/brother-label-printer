@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using LabelPrinter.Api;
 using Microsoft.Extensions.Hosting;
@@ -282,38 +283,27 @@ public sealed class UsbPrinterManager : BackgroundService
             }
 
             _logger.LogInformation("Printing {Copies} × {Media} on {Printer} ({Rows} rows, {Bytes} bytes)", options.Copies, media.Id, entry.Info.Name, image.Height, job.Length);
-            connection.Write(job, 30000);
-
-            // Wait for "printing completed" for every page, or an error.
             var lengthMm = image.Height / LabelMedia.DotsPerMm;
             var timeout = TimeSpan.FromSeconds(10 + options.Copies * (3 + lengthMm / 40));
-            var completed = 0;
             var watch = Stopwatch.StartNew();
-            while (completed < options.Copies && watch.Elapsed < timeout)
+            var progress = RunJob(connection, entry, job, options.Copies, timeout, watch);
+
+            if (progress.Last is { } last)
             {
-                var update = connection.ReadStatus(1000);
-                if (update is null)
-                {
-                    continue;
-                }
-
-                _logger.LogDebug("Status from {Printer}: {Type}, phase {Phase}", entry.Info.Id, update.Type, update.Phase);
-                state = FromStatus(entry, update, busy: false);
-                if (update.Type == StatusType.Error || update.HasError)
-                {
-                    return (new PrintResult(false, "perr.printerError", string.Join(", ", update.Errors)), state);
-                }
-
-                if (update.Type == StatusType.PrintingCompleted)
-                {
-                    completed++;
-                }
+                state = FromStatus(entry, last, busy: false);
             }
 
-            if (completed < options.Copies)
+            if (progress.Error is { } error)
             {
-                // No completion message for every label: ask the printer for its current state instead of guessing.
-                _logger.LogInformation("Printed {Completed} of {Copies} confirmed after {Seconds:0} s; querying status", completed, options.Copies, watch.Elapsed.TotalSeconds);
+                return (new PrintResult(false, "perr.printerError", string.Join(", ", error.Errors)), state);
+            }
+
+            var completed = progress.Finished ? options.Copies : progress.Completed;
+            _logger.LogInformation("Printed {Completed} of {Copies} on {Printer} in {Seconds:0.0} s", progress.Completed, options.Copies, entry.Info.Name, watch.Elapsed.TotalSeconds);
+            if (!progress.Finished)
+            {
+                // The job did not report its end: ask the printer for its current state instead of guessing.
+                _logger.LogInformation("No end of job reported after {Seconds:0} s; querying status", watch.Elapsed.TotalSeconds);
                 try
                 {
                     state = FromStatus(entry, connection.RequestStatus(), busy: false);
@@ -334,6 +324,101 @@ public sealed class UsbPrinterManager : BackgroundService
             _logger.LogWarning("Print on {Printer} failed: {Message}", entry.Info.Id, ex.Message);
             return (new PrintResult(false, "perr." + ex.Key, ex.Message), Offline(entry, ex.Key, ex.Message));
         }
+    }
+
+    /// <summary>
+    /// Sends the job and follows its status messages. The printer only accepts data as fast as it
+    /// prints, so sending takes most of the job's time. A second thread reads the status channel
+    /// meanwhile; unread messages for earlier labels would otherwise be lost.
+    /// </summary>
+    private JobProgress RunJob(UsbPrinterConnection connection, Entry entry, byte[] job, int copies, TimeSpan timeout, Stopwatch watch)
+    {
+        const int ChunkSize = 16 * 1024;
+        var progress = new JobProgress(copies);
+        using var updates = new BlockingCollection<PrinterStatus>();
+        using var stop = new CancellationTokenSource();
+        var reader = Task.Run(() =>
+        {
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    if (connection.ReadStatus(200) is { } update)
+                    {
+                        updates.Add(update);
+                    }
+                }
+            }
+            finally
+            {
+                updates.CompleteAdding();
+            }
+        });
+
+        void Take(PrinterStatus update)
+        {
+            _logger.LogDebug("Status from {Printer}: {Type}, phase {Phase}", entry.Info.Id, update.Type, update.Phase);
+            progress.Add(update);
+        }
+
+        try
+        {
+            var chunk = new byte[ChunkSize];
+            var offset = 0;
+            while (offset < job.Length && progress.Error is null)
+            {
+                if (watch.Elapsed > timeout)
+                {
+                    throw new PrinterException("usb", $"The printer accepted only {offset} of {job.Length} bytes.");
+                }
+
+                var length = Math.Min(ChunkSize, job.Length - offset);
+                if (chunk.Length != length)
+                {
+                    chunk = new byte[length];
+                }
+
+                Array.Copy(job, offset, chunk, 0, length);
+                offset += connection.WriteSome(chunk, 1000);
+                progress.AllSent = offset >= job.Length;
+                while (updates.TryTake(out var update))
+                {
+                    Take(update);
+                }
+
+                if (reader.IsFaulted)
+                {
+                    break;
+                }
+            }
+
+            while (!progress.Finished && watch.Elapsed < timeout && !updates.IsCompleted)
+            {
+                if (updates.TryTake(out var update, 200))
+                {
+                    Take(update);
+                }
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            try
+            {
+                reader.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException ex) when (ex.InnerException is PrinterException)
+            {
+                _logger.LogDebug("Status reader stopped: {Message}", ex.InnerException.Message);
+            }
+        }
+
+        while (updates.TryTake(out var rest))
+        {
+            Take(rest);
+        }
+
+        return progress;
     }
 
     private static PrinterInfo FromStatus(Entry entry, PrinterStatus status, bool busy)
