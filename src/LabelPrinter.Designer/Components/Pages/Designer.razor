@@ -17,7 +17,7 @@
     return;
 }
 
-<div class="designer @(Selected is null ? "" : "has-selection")">
+<div class="designer @(Selected is null ? "" : "has-selection") @(Session.ShowStage ? "" : "stage-hidden")">
     @* ---------- left: box data, label, template, add ---------- *@
     <aside class="panel left">
         <section>
@@ -120,6 +120,9 @@
                 <button @onclick="DuplicateDocument">@L["doc.duplicate"]</button>
             }
             <a class="button" href="@_preview" download="@FileName">@L["doc.download"]</a>
+            <button class="phone-only @(Session.ShowStage ? "active" : "")" @onclick="() => Session.ShowStage = !Session.ShowStage">
+                <img src="icons/@(Session.ShowStage ? "eye-off" : "eye").svg" alt="" /> @(Session.ShowStage ? L["preview.hide"] : L["preview.show"])
+            </button>
             @if (Session.Dirty)
             {
                 <span class="badge">@L["doc.unsaved"]</span>
@@ -129,8 +132,8 @@
                 <span class="badge ok">@L["doc.saved"]</span>
             }
             <div class="spacer"></div>
-            <label class="inline"><input type="checkbox" @bind="Session.Snap" /> @L["snap"]</label>
-            <label class="inline">@L["zoom"]
+            <label class="inline stage-only"><input type="checkbox" @bind="Session.Snap" /> @L["snap"]</label>
+            <label class="inline stage-only">@L["zoom"]
                 <select @bind="Session.Zoom" @bind:culture="CultureInfo.InvariantCulture" @bind:after="() => Session.ZoomChosen = true">
                     @foreach (var z in ZoomLevels)
                     {
@@ -368,9 +371,6 @@
     private sealed record DragState(string ElementId, DragMode Mode, double StartX, double StartY, double X, double Y, double W, double H);
 
     private static readonly double[] ZoomLevels = [2.5, 3, 3.5, 4, 5, 6, 8, 10, 12, 16];
-
-    /// <summary>Width a label may take on a phone before the stage scrolls sideways (CSS px).</summary>
-    private const double PhoneStageWidth = 350;
     private static readonly string[] TokensDe = ["{titel}", "{nummer}", "{inhalt}", "{ort}", "{datum}"];
     private static readonly string[] TokensEn = ["{title}", "{number}", "{contents}", "{location}", "{date}"];
 
@@ -445,16 +445,12 @@
 
         if (Session.Compact && !Session.ZoomChosen)
         {
-            Session.Zoom = FitZoom(Doc.DesignWidthMm, PhoneStageWidth);
+            Session.Zoom = EditorSession.PhoneZoom;
         }
 
         _preview = Renderer.RenderDataUrl(Doc);
         _lastRender = DateTime.UtcNow;
     }
-
-    /// <summary>Largest zoom level at which a label of <paramref name="widthMm"/> fits into <paramref name="availablePx"/>.</summary>
-    internal static double FitZoom(double widthMm, double availablePx)
-        => ZoomLevels.Where(z => widthMm * z <= availablePx).DefaultIfEmpty(ZoomLevels[0]).Max();
 
     private void Changed()
     {

@@ -71,6 +71,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .grid4 label { margin-bottom: 6px; }
 .checks { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 10px; }
 .spacer { flex: 1; }
+.phone-only { display: none !important; }
 .muted { color: var(--muted); }
 .hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 4px 0 0; }
 .pad { padding: 16px 20px; }
@@ -260,6 +261,10 @@ a.printer-badge { text-decoration: none; }
     .topbar .spacer { display: none; }
     .lang { padding: 6px 9px; }
     .printer-badge { order: 10; flex: 1 1 100%; max-width: none; justify-content: flex-start; }
+
+    .phone-only { display: inline-flex !important; }
+    /* The label preview is optional on phones: most edits happen in the fields. */
+    .designer.stage-hidden .stage, .designer.stage-hidden .stage-only, .designer.stage-hidden .panel.right { display: none; }
 
     .panel { padding: 14px 12px; }
     .toolbar { padding: 8px 12px; gap: 6px; }

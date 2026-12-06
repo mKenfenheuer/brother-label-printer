@@ -18,11 +18,17 @@ public sealed class EditorSession
 
     public double Zoom { get; set; } = 8;
 
-    /// <summary>The user picked a zoom level; until then a phone gets the level that fits the screen.</summary>
+    /// <summary>The user picked a zoom level; until then a phone gets <see cref="PhoneZoom"/>.</summary>
     public bool ZoomChosen { get; set; }
 
-    /// <summary>Opened on a phone (from the user agent): fit the label to the screen width.</summary>
+    /// <summary>Default zoom on phones: 50 %.</summary>
+    public const double PhoneZoom = 4;
+
+    /// <summary>Opened on a phone (from the user agent).</summary>
     public bool Compact { get; set; }
+
+    /// <summary>Label preview shown on narrow screens; hidden there by default (CSS ignores it on wide screens).</summary>
+    public bool ShowStage { get; set; }
 
     public bool Snap { get; set; } = true;
 

@@ -137,6 +137,8 @@ public sealed class Loc
         ["icon.group.storage"] = ("Lager & Sonstiges", "Storage & other"),
 
         ["zoom"] = ("Zoom", "Zoom"),
+        ["preview.show"] = ("Etikett anzeigen", "Show label"),
+        ["preview.hide"] = ("Etikett ausblenden", "Hide label"),
         ["snap"] = ("Raster 0,5 mm", "Snap 0.5 mm"),
 
         ["doc.new"] = ("Neue Kiste", "New box"),

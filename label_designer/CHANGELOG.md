@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4
+
+- On phones the label preview is hidden by default; "Show label" brings it back together with snap and zoom.
+- The default zoom on phones is 50 %.
+
 ## 1.0.3
 
 - The designer works on phones and in the Home Assistant app: a compact top bar, the label fitted to the screen width, the print bar pinned to the bottom, larger touch targets, and no zooming into fields on iOS. The box list and the printer list use one column.
