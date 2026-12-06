@@ -1,0 +1,214 @@
+@page "/boxes"
+@implements IDisposable
+@inject LabelStore Store
+@inject ThumbnailCache Thumbnails
+@inject LabelPrintService PrintService
+@inject EditorSession Session
+@inject PrinterRegistry Registry
+@inject NavigationManager Nav
+@inject Loc L
+
+<PageTitle>@L["nav.library"] · @L["app.title"]</PageTitle>
+
+<div class="library">
+    <div class="toolbar">
+        <input class="search" placeholder="@L["lib.search"]" @bind="_query" @bind:event="oninput" />
+        <span class="muted">@Filtered.Count @L["lib.count"]</span>
+        <div class="spacer"></div>
+        @if (Filtered.Count > 0)
+        {
+            <PrinterSelect />
+            <label class="inline"><input type="checkbox" checked="@AllSelected" @onchange="ToggleAll" /> @L["lib.selectAll"]</label>
+            <button class="primary" disabled="@(_selected.Count == 0 || _printing)" @onclick="PrintSelected">
+                <img src="icons/printer.svg" alt="" /> @L["print.selected"] (@_selected.Count)
+            </button>
+        }
+        <button @onclick="NewBox"><img src="icons/file-plus.svg" alt="" /> @L["doc.new"]</button>
+    </div>
+
+    @if (_message is not null)
+    {
+        <div class="notice @(_messageOk ? "ok" : "error") pad">@_message</div>
+    }
+
+    @if (_all.Count == 0)
+    {
+        <p class="muted pad">@L["lib.empty"]</p>
+    }
+    else if (Filtered.Count == 0)
+    {
+        <p class="muted pad">@L["lib.noMatch"]</p>
+    }
+
+    <div class="cards">
+        @foreach (var doc in Filtered)
+        {
+            var d = doc;
+            <article class="card @(_selected.Contains(d.Id) ? "selected" : "")">
+                <div class="thumb" @onclick="() => Open(d)">
+                    <img src="@Thumbnails.Get(d)" alt="" />
+                </div>
+                <div class="card-body">
+                    <div class="card-title">
+                        <input type="checkbox" checked="@_selected.Contains(d.Id)" @onchange="() => Toggle(d.Id)" />
+                        @if (!string.IsNullOrWhiteSpace(d.Fields.Number))
+                        {
+                            <span class="num">#@d.Fields.Number</span>
+                        }
+                        <strong>@d.DisplayName</strong>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(d.Fields.Contents))
+                    {
+                        <p class="contents">@d.Fields.Contents</p>
+                    }
+                    <p class="meta">
+                        @if (!string.IsNullOrWhiteSpace(d.Fields.Location))
+                        {
+                            <span><img src="icons/map-pin.svg" alt="" /> @d.Fields.Location</span>
+                        }
+                        <span>@d.Media.Name.Split(" (")[0]</span>
+                        <span>@L["lib.modified"] @d.Modified.LocalDateTime.ToString("d", L.German ? CultureInfo.GetCultureInfo("de-DE") : CultureInfo.GetCultureInfo("en-GB"))</span>
+                    </p>
+                    @if (!string.IsNullOrWhiteSpace(d.Fields.Note))
+                    {
+                        <p class="note">@d.Fields.Note</p>
+                    }
+                    <div class="card-actions">
+                        <button @onclick="() => Open(d)">@L["lib.open"]</button>
+                        <button disabled="@_printing" @onclick="() => PrintOne(d)"><img src="icons/printer.svg" alt="" /> @L["print"]</button>
+                        @if (_confirmDelete == d.Id)
+                        {
+                            <span class="confirm">@L["lib.deleteConfirm"]
+                                <button class="danger small" @onclick="() => Delete(d)">@L["yes"]</button>
+                                <button class="small" @onclick="() => _confirmDelete = null">@L["no"]</button>
+                            </span>
+                        }
+                        else
+                        {
+                            <button class="ghost danger-text" @onclick="() => _confirmDelete = d.Id">@L["lib.delete"]</button>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<LabelDocument> _all = [];
+    private readonly HashSet<string> _selected = [];
+    private string _query = string.Empty;
+    private string? _confirmDelete;
+    private bool _printing;
+    private string? _message;
+    private bool _messageOk;
+
+    private List<LabelDocument> Filtered
+    {
+        get
+        {
+            var words = _query.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return _all
+                .Where(d => words.All(w => SearchText(d).Contains(w)))
+                .OrderBy(d => int.TryParse(d.Fields.Number, out var n) ? n : int.MaxValue)
+                .ThenBy(d => d.Fields.Title)
+                .ToList();
+        }
+    }
+
+    private bool AllSelected => Filtered.Count > 0 && Filtered.All(d => _selected.Contains(d.Id));
+
+    private static string SearchText(LabelDocument d)
+        => $"{d.Fields.Number} {d.Fields.Title} {d.Fields.Contents} {d.Fields.Location} {d.Fields.Note} {d.Fields.Date}".ToLowerInvariant();
+
+    protected override void OnInitialized()
+    {
+        _all = Store.All();
+        Store.Changed += OnStoreChanged;
+    }
+
+    private void OnStoreChanged() => _ = InvokeAsync(() =>
+    {
+        _all = Store.All();
+        _selected.IntersectWith(_all.Select(d => d.Id));
+        StateHasChanged();
+    });
+
+    private void Toggle(string id)
+    {
+        if (!_selected.Remove(id))
+        {
+            _selected.Add(id);
+        }
+    }
+
+    private void ToggleAll(ChangeEventArgs e)
+    {
+        if (e.Value is true)
+        {
+            _selected.UnionWith(Filtered.Select(d => d.Id));
+        }
+        else
+        {
+            _selected.ExceptWith(Filtered.Select(d => d.Id));
+        }
+    }
+
+    private void Open(LabelDocument doc) => Nav.NavigateTo($"edit/{doc.Id}");
+
+    private void NewBox()
+    {
+        Session.Document = null;
+        Nav.NavigateTo(Nav.BaseUri);
+    }
+
+    private void Delete(LabelDocument doc)
+    {
+        Store.Delete(doc.Id);
+        if (Session.Document?.Id == doc.Id)
+        {
+            Session.Document = null;
+        }
+
+        _confirmDelete = null;
+    }
+
+    private Task PrintOne(LabelDocument doc) => PrintMany([doc]);
+
+    private Task PrintSelected() => PrintMany(Filtered.Where(d => _selected.Contains(d.Id)).ToList());
+
+    private async Task PrintMany(IReadOnlyList<LabelDocument> docs)
+    {
+        _printing = true;
+        _message = null;
+        StateHasChanged();
+        try
+        {
+            var printed = 0;
+            foreach (var doc in docs)
+            {
+                var result = await PrintService.PrintAsync(doc, Session.PrinterKey ?? Registry.Default()?.Key, 1);
+                if (!result.Success)
+                {
+                    var detail = result.Detail is null ? "" : ": " + (result.MessageKey == "perr.printerError"
+                        ? string.Join(", ", result.Detail.Split(", ").Select(L.Error))
+                        : result.Detail);
+                    _message = $"#{doc.Fields.Number} {doc.DisplayName} – {L[result.MessageKey]}{detail}";
+                    _messageOk = false;
+                    return;
+                }
+
+                printed++;
+            }
+
+            _message = $"{L["print.done"]} ({printed})";
+            _messageOk = true;
+        }
+        finally
+        {
+            _printing = false;
+        }
+    }
+
+    public void Dispose() => Store.Changed -= OnStoreChanged;
+}

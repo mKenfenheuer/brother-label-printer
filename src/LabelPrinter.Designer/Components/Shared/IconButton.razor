@@ -1,0 +1,14 @@
+<button class="icon-btn @(Selected ? "selected" : "")" title="@Name" @onclick="() => OnPick.InvokeAsync(Name)">
+    <img src="icons/@(Name).svg" alt="@Name" loading="lazy" />
+</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnPick { get; set; }
+}

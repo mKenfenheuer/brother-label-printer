@@ -1,0 +1,9 @@
+configuration:
+  name:
+    name: Name
+    description: Shown in the integration and on other designers that use this add-on as print server.
+  token:
+    name: API token
+    description: Optional. Leave empty to use the generated token (see the add-on log).
+network:
+  5080/tcp: Print server API for designers on other computers (optional)

@@ -1,0 +1,43 @@
+@implements IDisposable
+@inject PrinterRegistry Registry
+@inject EditorSession Session
+@inject Loc L
+
+@if (Registry.Printers.Count == 0)
+{
+    <a class="button" href="printers">@L["printer.none"]</a>
+}
+else
+{
+    <select class="printer-select" value="@Selected?.Key" @onchange="OnChange">
+        @foreach (var p in Registry.Printers)
+        {
+            <option value="@p.Key">@p.DisplayName · @L.PrinterState(p.Info)</option>
+        }
+    </select>
+}
+
+@code {
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private PrinterEntry? Selected => Registry.Find(Session.PrinterKey) ?? Registry.Default();
+
+    protected override void OnInitialized() => Registry.Changed += Refresh;
+
+    protected override void OnParametersSet() => Session.PrinterKey ??= Registry.Default()?.Key;
+
+    private void Refresh() => _ = InvokeAsync(() =>
+    {
+        Session.PrinterKey ??= Registry.Default()?.Key;
+        StateHasChanged();
+    });
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        Session.PrinterKey = e.Value?.ToString();
+        await OnChanged.InvokeAsync();
+    }
+
+    public void Dispose() => Registry.Changed -= Refresh;
+}

@@ -1,0 +1,21 @@
+[Unit]
+Description=Box label designer for Brother QL printers
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=labelprinter
+Group=labelprinter
+SupplementaryGroups=plugdev
+WorkingDirectory=/opt/labelprinter
+ExecStart=/opt/labelprinter/LabelPrinter.Designer
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5080
+Environment=DataDir=/var/lib/labelprinter
+Environment=DOTNET_gcServer=0
+StateDirectory=labelprinter
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

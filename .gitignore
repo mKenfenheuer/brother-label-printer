@@ -1,0 +1,16 @@
+bin/
+obj/
+dist/
+.vs/
+.idea/
+*.user
+.DS_Store
+
+# Runtime data: labels, server.json (id and API token), servers.json (tokens of other servers)
+src/LabelPrinter.Designer/data/
+src/LabelPrinter.PrintServer/data/
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/

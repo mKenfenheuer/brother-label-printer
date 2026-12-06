@@ -1,0 +1,845 @@
+@page "/"
+@page "/edit/{Id}"
+@implements IDisposable
+@inject LabelRenderer Renderer
+@inject LabelStore Store
+@inject LabelPrintService PrintService
+@inject PrinterRegistry Registry
+@inject EditorSession Session
+@inject NavigationManager Nav
+@inject Loc L
+
+<PageTitle>@(string.IsNullOrWhiteSpace(Doc?.Fields.Title) ? L["app.title"] : $"{Doc.Fields.Title} · {L["app.title"]}")</PageTitle>
+
+@if (Doc is null)
+{
+    <p class="muted pad">@L["doc.notFound"]</p>
+    return;
+}
+
+<div class="designer">
+    @* ---------- left: box data, label, template, add ---------- *@
+    <aside class="panel left">
+        <section>
+            <h3>@L["box.data"]</h3>
+            <label>@L["field.title"]
+                <input @bind="Doc.Fields.Title" @bind:event="oninput" @bind:after="Changed" placeholder="@L["field.placeholder.title"]" />
+            </label>
+            <div class="row">
+                <label class="narrow">@L["field.number"]
+                    <input @bind="Doc.Fields.Number" @bind:event="oninput" @bind:after="Changed" />
+                </label>
+                <label>@L["field.date"]
+                    <input @bind="Doc.Fields.Date" @bind:event="oninput" @bind:after="Changed" />
+                </label>
+            </div>
+            <label>@L["field.contents"]
+                <textarea rows="3" @bind="Doc.Fields.Contents" @bind:event="oninput" @bind:after="Changed" placeholder="@L["field.placeholder.contents"]"></textarea>
+            </label>
+            <label>@L["field.location"]
+                <input @bind="Doc.Fields.Location" @bind:event="oninput" @bind:after="Changed" placeholder="@L["field.placeholder.location"]" />
+            </label>
+            <label>@L["field.note"]
+                <textarea rows="2" @bind="Doc.Fields.Note" @bind:event="oninput" @bind:after="MarkDirty"></textarea>
+            </label>
+            <p class="hint">@L["field.tokens"]</p>
+        </section>
+
+        <section>
+            <h3>@L["label"]</h3>
+            <label>@L["label.media"]
+                <select value="@Doc.MediaId" @onchange="OnMediaChanged">
+                    @foreach (var media in LabelMedia.All)
+                    {
+                        <option value="@media.Id">@media.Name</option>
+                    }
+                </select>
+            </label>
+            @if (Loaded is { } loaded && loaded.Id != Doc.MediaId)
+            {
+                <div class="notice warn">
+                    @L["label.mismatch"]: <strong>@loaded.Name</strong>
+                    <button class="small" @onclick="UseLoadedMedia">@L["label.useLoaded"]</button>
+                </div>
+            }
+            <div class="row">
+                @if (Doc.Media.IsEndless)
+                {
+                    <label class="narrow">@L["label.length"]
+                        <input type="number" min="20" max="500" step="5" value="@F(Doc.LengthMm)" @onchange="OnLengthChanged" />
+                    </label>
+                }
+                <label>@L["label.orientation"]
+                    <select value="@Doc.Orientation" @onchange="OnOrientationChanged">
+                        <option value="@LabelOrientation.Landscape">@L["label.landscape"]</option>
+                        <option value="@LabelOrientation.Portrait">@L["label.portrait"]</option>
+                    </select>
+                </label>
+            </div>
+            <label>@L["label.darkness"] <span class="muted">(@Doc.Threshold)</span>
+                <input type="range" min="60" max="230" step="5" @bind="Doc.Threshold" @bind:event="oninput" @bind:after="Changed" />
+            </label>
+            <p class="hint">@L["label.printable"]: @Doc.DesignWidthMm.ToString("0.#") × @Doc.DesignHeightMm.ToString("0.#") mm</p>
+        </section>
+
+        <section>
+            <h3>@L["template"]</h3>
+            <div class="template-grid">
+                @foreach (var key in Templates.Keys)
+                {
+                    <button class="@(Doc.Template == key ? "active" : "")" title="@L["template.applyHint"]" @onclick="() => ApplyTemplate(key)">@L["template." + key]</button>
+                }
+            </div>
+        </section>
+
+        <section>
+            <h3>@L["add"]</h3>
+            <div class="add-grid">
+                @foreach (var kind in Enum.GetValues<ElementKind>())
+                {
+                    <button @onclick="() => Add(kind)">
+                        <img src="icons/@(KindIcon(kind)).svg" alt="" />
+                        @L["kind." + kind]
+                    </button>
+                }
+            </div>
+        </section>
+    </aside>
+
+    @* ---------- center: canvas ---------- *@
+    <section class="workspace">
+        <div class="toolbar">
+            <button @onclick="NewDocument">
+                <img src="icons/file-plus.svg" alt="" /> @L["doc.new"]
+            </button>
+            <button class="primary" @onclick="Save">
+                <img src="icons/save.svg" alt="" /> @L["doc.save"]
+            </button>
+            @if (Store.Exists(Doc.Id))
+            {
+                <button @onclick="DuplicateDocument">@L["doc.duplicate"]</button>
+            }
+            <a class="button" href="@_preview" download="@FileName">@L["doc.download"]</a>
+            @if (Session.Dirty)
+            {
+                <span class="badge">@L["doc.unsaved"]</span>
+            }
+            else if (_savedMessage)
+            {
+                <span class="badge ok">@L["doc.saved"]</span>
+            }
+            <div class="spacer"></div>
+            <label class="inline"><input type="checkbox" @bind="Session.Snap" /> @L["snap"]</label>
+            <label class="inline">@L["zoom"]
+                <select @bind="Session.Zoom">
+                    @foreach (var z in ZoomLevels)
+                    {
+                        <option value="@z">@((z / 8 * 100).ToString("0"))%</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        <div class="stage" tabindex="0" @onkeydown="OnKeyDown" @onkeydown:preventDefault="@(Selected is not null)"
+             @onpointerup="EndDrag">
+            <div class="sheet @(Doc.Media.Shape == MediaShape.Round ? "round" : "") @(Doc.Media.IsEndless ? "endless" : "")"
+                 style="width:@Px(Doc.DesignWidthMm)px;height:@Px(Doc.DesignHeightMm)px">
+                <img class="preview @(Session.Zoom >= LabelMedia.DotsPerMm ? "pixelated" : "")" src="@_preview" alt="" draggable="false" />
+                <svg class="overlay" viewBox="0 0 @F(Doc.DesignWidthMm) @F(Doc.DesignHeightMm)" preserveAspectRatio="none">
+                    <rect class="background" x="0" y="0" width="@F(Doc.DesignWidthMm)" height="@F(Doc.DesignHeightMm)" @onpointerdown="ClearSelection" />
+                    @foreach (var item in Doc.Elements)
+                    {
+                        var current = item;
+                        <rect class="el @(current.Id == Session.SelectedId ? "selected" : "")"
+                              x="@F(current.X)" y="@F(current.Y)" width="@F(current.W)" height="@F(current.H)"
+                              @onpointerdown="e => BeginDrag(e, current, DragMode.Move)" @onpointerdown:stopPropagation="true" />
+                    }
+                    @if (Selected is { } sel)
+                    {
+                        var hs = 9 / Session.Zoom;
+                        @foreach (var (mode, hx, hy) in Handles(sel))
+                        {
+                            var m = mode;
+                            <rect class="handle @m" x="@F(hx - hs / 2)" y="@F(hy - hs / 2)" width="@F(hs)" height="@F(hs)"
+                                  @onpointerdown="e => BeginDrag(e, sel, m)" @onpointerdown:stopPropagation="true" />
+                        }
+                    }
+                </svg>
+            </div>
+            <div class="dims">@Doc.Media.Name · @Doc.DesignWidthMm.ToString("0.#") × @Doc.DesignHeightMm.ToString("0.#") mm</div>
+        </div>
+
+        @if (_drag is not null)
+        {
+            <div class="drag-capture" @onpointermove="OnPointerMove" @onpointerup="EndDrag" @onpointercancel="EndDrag"></div>
+        }
+
+        <div class="print-bar">
+            <PrinterSelect OnChanged="() => _printResult = null" />
+            <label class="inline">@L["print.copies"]
+                <input type="number" min="1" max="20" class="copies" @bind="_copies" />
+            </label>
+            <button class="primary big" disabled="@(_printing || SelectedPrinter?.Info.State == PrinterState.Printing)" @onclick="() => Print(false)">
+                <img src="icons/printer.svg" alt="" /> @(_printing ? L["print.running"] : L["print"])
+            </button>
+            @if (_printResult is { } result)
+            {
+                <span class="notice @(result.Success ? "ok" : "error")">
+                    @L[result.MessageKey]@(result.Detail is null ? "" : ": " + TranslateDetail(result))
+                </span>
+                @if (result.MessageKey == "perr.mediaMismatch")
+                {
+                    <button class="small" @onclick="UseLoadedMedia">@L["label.useLoaded"]</button>
+                    <button class="small ghost" @onclick="() => Print(true)">@L["print.anyway"]</button>
+                }
+            }
+        </div>
+    </section>
+
+    @* ---------- right: properties ---------- *@
+    <aside class="panel right">
+        <h3>@L["props"]</h3>
+        @if (Selected is not { } el)
+        {
+            <p class="hint">@L["props.none"]</p>
+        }
+        else
+        {
+            <div class="kind-title">
+                <img src="icons/@(KindIcon(el.Kind)).svg" alt="" /> @L["kind." + el.Kind]
+            </div>
+
+            @switch (el.Kind)
+            {
+                case ElementKind.Text:
+                    <label>@L["prop.text"]
+                        <textarea rows="3" @bind="el.Text" @bind:event="oninput" @bind:after="Changed"></textarea>
+                    </label>
+                    <div class="token-row">
+                        @foreach (var token in Tokens)
+                        {
+                            <button class="chip" @onclick="() => InsertToken(el, token)">@token</button>
+                        }
+                    </div>
+                    <label>@L["prop.font"]
+                        <select @bind="el.Font" @bind:after="Changed">
+                            @foreach (var family in FontCatalog.Families)
+                            {
+                                <option value="@family.Key">@family.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <div class="row">
+                        <label class="narrow">@L["prop.size"]
+                            <input type="number" min="4" max="400" step="1" @bind="el.FontSize" @bind:after="Changed" />
+                        </label>
+                        <label>@L["prop.lineSpacing"]
+                            <input type="number" min="0.7" max="2" step="0.05" @bind="el.LineSpacing" @bind:after="Changed" />
+                        </label>
+                    </div>
+                    <div class="checks">
+                        <label class="inline"><input type="checkbox" @bind="el.Bold" @bind:after="Changed" /> @L["prop.bold"]</label>
+                        <label class="inline"><input type="checkbox" @bind="el.AutoFit" @bind:after="Changed" /> @L["prop.autofit"]</label>
+                        <label class="inline"><input type="checkbox" @bind="el.Wrap" @bind:after="Changed" /> @L["prop.wrap"]</label>
+                        <label class="inline"><input type="checkbox" @bind="el.Invert" @bind:after="Changed" /> @L["prop.invert"]</label>
+                    </div>
+                    <div class="segmented">
+                        @foreach (var a in Enum.GetValues<HAlign>())
+                        {
+                            var align = a;
+                            <button class="@(el.Align == align ? "active" : "")" @onclick="() => { el.Align = align; Changed(); }">@L["align." + align]</button>
+                        }
+                    </div>
+                    <div class="segmented">
+                        @foreach (var v in Enum.GetValues<VAlign>())
+                        {
+                            var valign = v;
+                            <button class="@(el.VAlign == valign ? "active" : "")" @onclick="() => { el.VAlign = valign; Changed(); }">@L["valign." + valign]</button>
+                        }
+                    </div>
+                    @if (el.Invert)
+                    {
+                        <label>@L["prop.radius"]
+                            <input type="number" min="0" max="20" step="0.5" @bind="el.Radius" @bind:after="Changed" />
+                        </label>
+                    }
+                    break;
+
+                case ElementKind.Icon:
+                    <div class="icon-current">
+                        <img src="icons/@(el.Icon).svg" alt="" />
+                        <span>@el.Icon</span>
+                        <button @onclick="() => _iconPicker = true">@L["prop.icon"] …</button>
+                    </div>
+                    <label>@L["prop.stroke"] <span class="muted">(@el.StrokeWidth.ToString("0.##"))</span>
+                        <input type="range" min="0.75" max="3.5" step="0.25" @bind="el.StrokeWidth" @bind:event="oninput" @bind:after="Changed" />
+                    </label>
+                    <label class="inline"><input type="checkbox" @bind="el.Invert" @bind:after="Changed" /> @L["prop.invert"]</label>
+                    @if (el.Invert)
+                    {
+                        <label>@L["prop.radius"]
+                            <input type="number" min="0" max="20" step="0.5" @bind="el.Radius" @bind:after="Changed" />
+                        </label>
+                    }
+                    break;
+
+                case ElementKind.Qr:
+                    <label>@L["prop.qrContent"]
+                        <textarea rows="4" @bind="el.Text" @bind:event="oninput" @bind:after="Changed"></textarea>
+                    </label>
+                    <div class="token-row">
+                        @foreach (var token in Tokens)
+                        {
+                            <button class="chip" @onclick="() => InsertToken(el, token)">@token</button>
+                        }
+                    </div>
+                    break;
+
+                case ElementKind.Frame:
+                    <div class="row">
+                        <label>@L["prop.thickness"]
+                            <input type="number" min="0.1" max="10" step="0.1" @bind="el.Thickness" @bind:after="Changed" />
+                        </label>
+                        <label>@L["prop.radius"]
+                            <input type="number" min="0" max="30" step="0.5" @bind="el.Radius" @bind:after="Changed" />
+                        </label>
+                    </div>
+                    <label class="inline"><input type="checkbox" @bind="el.Filled" @bind:after="Changed" /> @L["prop.filled"]</label>
+                    break;
+
+                case ElementKind.Line:
+                    <label>@L["prop.thickness"]
+                        <input type="number" min="0.1" max="10" step="0.1" @bind="el.Thickness" @bind:after="Changed" />
+                    </label>
+                    break;
+
+                case ElementKind.Image:
+                    <label>@L["prop.image"]
+                        <InputFile accept="image/*" OnChange="e => OnImageSelected(e, el)" />
+                    </label>
+                    @if (_imageError is not null)
+                    {
+                        <p class="notice error">@_imageError</p>
+                    }
+                    <label class="inline"><input type="checkbox" @bind="el.Dither" @bind:after="Changed" /> @L["prop.dither"]</label>
+                    break;
+            }
+
+            <h4>@L["prop.position"]</h4>
+            <div class="grid4">
+                <label>X <input type="number" step="0.5" @bind="el.X" @bind:after="Changed" /></label>
+                <label>Y <input type="number" step="0.5" @bind="el.Y" @bind:after="Changed" /></label>
+                <label>@(L.German ? "B" : "W") <input type="number" step="0.5" min="1" @bind="el.W" @bind:after="Changed" /></label>
+                <label>H <input type="number" step="0.5" min="1" @bind="el.H" @bind:after="Changed" /></label>
+            </div>
+            <label>@L["prop.rotation"]
+                <select @bind="el.Rotation" @bind:after="Changed">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                </select>
+            </label>
+
+            <div class="actions">
+                <button @onclick="() => Center(el)">@L["el.center"]</button>
+                <button @onclick="() => Reorder(el, true)">@L["el.front"]</button>
+                <button @onclick="() => Reorder(el, false)">@L["el.back"]</button>
+                <button @onclick="() => Duplicate(el)">@L["el.duplicate"]</button>
+                <button class="danger" @onclick="() => Remove(el)">@L["el.delete"]</button>
+            </div>
+        }
+    </aside>
+</div>
+
+@if (_iconPicker && Selected is { Kind: ElementKind.Icon } iconElement)
+{
+    <IconPicker Selected="@iconElement.Icon"
+                OnSelected="name => { iconElement.Icon = name; ApplyIconToCategory(name); Changed(); }"
+                OnClose="() => _iconPicker = false" />
+}
+
+@code {
+    [Parameter]
+    public string? Id { get; set; }
+
+    private enum DragMode { Move, NW, NE, SW, SE }
+
+    private sealed record DragState(string ElementId, DragMode Mode, double StartX, double StartY, double X, double Y, double W, double H);
+
+    private static readonly double[] ZoomLevels = [4, 6, 8, 10, 12, 16];
+    private static readonly string[] TokensDe = ["{titel}", "{nummer}", "{inhalt}", "{ort}", "{datum}"];
+    private static readonly string[] TokensEn = ["{title}", "{number}", "{contents}", "{location}", "{date}"];
+
+    private string _preview = string.Empty;
+    private DragState? _drag;
+    private DateTime _lastRender;
+    private int _copies = 1;
+    private bool _printing;
+    private PrintResult? _printResult;
+    private bool _savedMessage;
+    private bool _iconPicker;
+    private string? _imageError;
+
+    private LabelDocument? Doc => Session.Document;
+
+    private LabelElement? Selected => Doc?.Elements.FirstOrDefault(e => e.Id == Session.SelectedId);
+
+    private PrinterEntry? SelectedPrinter => Registry.Find(Session.PrinterKey) ?? Registry.Default();
+
+    private LabelMedia? Loaded => SelectedPrinter?.Info.MediaId is { } id ? LabelMedia.Get(id) : null;
+
+
+    private string[] Tokens => L.German ? TokensDe : TokensEn;
+
+    private string FileName => $"label-{(string.IsNullOrWhiteSpace(Doc?.Fields.Number) ? Doc?.Id : Doc.Fields.Number)}.png";
+
+    protected override void OnInitialized() => Registry.Changed += OnPrinterChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (Id is not null)
+        {
+            if (Session.Document?.Id != Id)
+            {
+                Session.Document = Store.Get(Id);
+                Session.Dirty = false;
+                Session.SelectedId = null;
+            }
+        }
+        else if (Session.Document is null)
+        {
+            Session.Document = CreateDocument();
+            Session.Dirty = false;
+        }
+
+        _printResult = null;
+        Render();
+    }
+
+    private LabelDocument CreateDocument()
+    {
+        var doc = new LabelDocument
+        {
+            MediaId = Loaded?.Id ?? LabelMedia.Default.Id,
+        };
+        doc.Orientation = doc.PreferredOrientation;
+
+        doc.Fields.Number = Store.NextNumber();
+        doc.Fields.Date = DateTime.Now.ToString(L.German ? "MM/yyyy" : "yyyy-MM", CultureInfo.InvariantCulture);
+        Templates.Apply(doc, doc.Media.PrintableWidthMm < 30 ? "compact" : "classic");
+        return doc;
+    }
+
+    // ---------- rendering & state ----------
+
+    private void Render()
+    {
+        if (Doc is null)
+        {
+            return;
+        }
+
+        _preview = Renderer.RenderDataUrl(Doc);
+        _lastRender = DateTime.UtcNow;
+    }
+
+    private void Changed()
+    {
+        MarkDirty();
+        Render();
+    }
+
+    private void MarkDirty()
+    {
+        Session.Dirty = true;
+        _savedMessage = false;
+        _printResult = null;
+    }
+
+    private void OnPrinterChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // ---------- label size ----------
+
+    private void OnMediaChanged(ChangeEventArgs e) => SetMedia(LabelMedia.Get(e.Value?.ToString()));
+
+    private void SetMedia(LabelMedia media) => Resize(() =>
+    {
+        Doc!.MediaId = media.Id;
+        Doc.Orientation = Doc.PreferredOrientation;
+    });
+
+    private void OnLengthChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var length))
+        {
+            Resize(() => Doc!.LengthMm = Math.Clamp(length, 20, 500));
+        }
+    }
+
+    private void OnOrientationChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<LabelOrientation>(e.Value?.ToString(), out var orientation))
+        {
+            Resize(() => Doc!.Orientation = orientation);
+        }
+    }
+
+    private void UseLoadedMedia()
+    {
+        if (Loaded is { } media)
+        {
+            SetMedia(media);
+        }
+    }
+
+    /// <summary>
+    /// Changes the label size. Elements scale proportionally; when the orientation flips,
+    /// the template is applied again because a scaled layout would be distorted.
+    /// </summary>
+    private void Resize(Action change)
+    {
+        var doc = Doc!;
+        var (oldW, oldH, oldOrientation) = (doc.DesignWidthMm, doc.DesignHeightMm, doc.Orientation);
+        change();
+        if (doc.Orientation != oldOrientation)
+        {
+            ApplyTemplate(doc.Template);
+            return;
+        }
+        else
+        {
+            var sx = doc.DesignWidthMm / oldW;
+            var sy = doc.DesignHeightMm / oldH;
+            foreach (var el in doc.Elements)
+            {
+                el.X = Math.Round(el.X * sx, 2);
+                el.W = Math.Round(el.W * sx, 2);
+                el.Y = Math.Round(el.Y * sy, 2);
+                el.H = Math.Round(el.H * sy, 2);
+                if (el.Kind is ElementKind.Icon or ElementKind.Qr)
+                {
+                    var size = Math.Min(el.W, el.H);
+                    el.X += (el.W - size) / 2;
+                    el.Y += (el.H - size) / 2;
+                    el.W = el.H = Math.Round(size, 2);
+                }
+            }
+        }
+
+        Changed();
+    }
+
+    private void ApplyTemplate(string key)
+    {
+        var icon = Doc!.Elements.FirstOrDefault(e => e.Kind == ElementKind.Icon)?.Icon;
+        Templates.Apply(Doc, key);
+        if (icon is not null)
+        {
+            foreach (var el in Doc.Elements.Where(e => e.Kind == ElementKind.Icon))
+            {
+                el.Icon = icon;
+            }
+        }
+
+        Session.SelectedId = null;
+        Changed();
+    }
+
+    private void ApplyIconToCategory(string name) => Doc!.Fields.Category = name;
+
+    // ---------- elements ----------
+
+    private static string KindIcon(ElementKind kind) => kind switch
+    {
+        ElementKind.Text => "type",
+        ElementKind.Icon => "smile",
+        ElementKind.Qr => "qr-code",
+        ElementKind.Frame => "square",
+        ElementKind.Line => "minus",
+        _ => "image",
+    };
+
+    private void Add(ElementKind kind)
+    {
+        var el = Templates.NewElement(kind, Doc!);
+        Doc!.Elements.Add(el);
+        Session.SelectedId = el.Id;
+        if (kind == ElementKind.Icon)
+        {
+            _iconPicker = true;
+        }
+
+        Changed();
+    }
+
+    private void Remove(LabelElement el)
+    {
+        Doc!.Elements.Remove(el);
+        Session.SelectedId = null;
+        Changed();
+    }
+
+    private void Duplicate(LabelElement el)
+    {
+        var copy = el.Clone();
+        copy.X += 2;
+        copy.Y += 2;
+        Doc!.Elements.Add(copy);
+        Session.SelectedId = copy.Id;
+        Changed();
+    }
+
+    private void Reorder(LabelElement el, bool front)
+    {
+        Doc!.Elements.Remove(el);
+        if (front)
+        {
+            Doc.Elements.Add(el);
+        }
+        else
+        {
+            Doc.Elements.Insert(0, el);
+        }
+
+        Changed();
+    }
+
+    private void Center(LabelElement el)
+    {
+        el.X = Math.Round((Doc!.DesignWidthMm - el.W) / 2, 2);
+        el.Y = Math.Round((Doc.DesignHeightMm - el.H) / 2, 2);
+        Changed();
+    }
+
+    private void InsertToken(LabelElement el, string token)
+    {
+        el.Text = string.IsNullOrEmpty(el.Text) || el.Text == "Text" ? token : el.Text + " " + token;
+        Changed();
+    }
+
+    private async Task OnImageSelected(InputFileChangeEventArgs e, LabelElement el)
+    {
+        _imageError = null;
+        const long maxSize = 5 * 1024 * 1024;
+        if (e.File.Size > maxSize)
+        {
+            _imageError = L["prop.imageTooLarge"];
+            return;
+        }
+
+        using var stream = new MemoryStream();
+        await e.File.OpenReadStream(maxSize).CopyToAsync(stream);
+        el.ImageData = ImageTools.Normalize(stream.ToArray());
+        Changed();
+    }
+
+    // ---------- canvas interaction ----------
+
+    /// <summary>CSS pixels, always with a decimal point (the server may run with a German culture).</summary>
+    private string Px(double mm) => F(Math.Round(mm * Session.Zoom, 1));
+
+    private static string F(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static IEnumerable<(DragMode Mode, double X, double Y)> Handles(LabelElement el)
+    {
+        yield return (DragMode.NW, el.X, el.Y);
+        yield return (DragMode.NE, el.X + el.W, el.Y);
+        yield return (DragMode.SW, el.X, el.Y + el.H);
+        yield return (DragMode.SE, el.X + el.W, el.Y + el.H);
+    }
+
+    private void ClearSelection()
+    {
+        Session.SelectedId = null;
+        _iconPicker = false;
+    }
+
+    private void BeginDrag(PointerEventArgs e, LabelElement el, DragMode mode)
+    {
+        if (Session.SelectedId != el.Id)
+        {
+            _iconPicker = false;
+        }
+
+        Session.SelectedId = el.Id;
+        _drag = new DragState(el.Id, mode, e.ClientX, e.ClientY, el.X, el.Y, el.W, el.H);
+    }
+
+    private void OnPointerMove(PointerEventArgs e)
+    {
+        if (_drag is null || Doc is null)
+        {
+            return;
+        }
+
+        var el = Doc.Elements.FirstOrDefault(x => x.Id == _drag.ElementId);
+        if (el is null)
+        {
+            _drag = null;
+            return;
+        }
+
+        var dx = (e.ClientX - _drag.StartX) / Session.Zoom;
+        var dy = (e.ClientY - _drag.StartY) / Session.Zoom;
+        const double min = 1;
+        var (x, y, w, h) = (_drag.X, _drag.Y, _drag.W, _drag.H);
+
+        switch (_drag.Mode)
+        {
+            case DragMode.Move:
+                x = Snap(_drag.X + dx);
+                y = Snap(_drag.Y + dy);
+                break;
+            case DragMode.SE:
+                w = Math.Max(min, Snap(_drag.W + dx));
+                h = Math.Max(min, Snap(_drag.H + dy));
+                break;
+            case DragMode.SW:
+                x = Math.Min(Snap(_drag.X + dx), _drag.X + _drag.W - min);
+                w = _drag.X + _drag.W - x;
+                h = Math.Max(min, Snap(_drag.H + dy));
+                break;
+            case DragMode.NE:
+                y = Math.Min(Snap(_drag.Y + dy), _drag.Y + _drag.H - min);
+                h = _drag.Y + _drag.H - y;
+                w = Math.Max(min, Snap(_drag.W + dx));
+                break;
+            case DragMode.NW:
+                x = Math.Min(Snap(_drag.X + dx), _drag.X + _drag.W - min);
+                y = Math.Min(Snap(_drag.Y + dy), _drag.Y + _drag.H - min);
+                w = _drag.X + _drag.W - x;
+                h = _drag.Y + _drag.H - y;
+                break;
+        }
+
+        // Icons and QR codes stay square when resized (Shift frees the aspect ratio).
+        if (_drag.Mode != DragMode.Move && el.Kind is ElementKind.Icon or ElementKind.Qr && !e.ShiftKey)
+        {
+            var size = Math.Max(w, h);
+            if (_drag.Mode is DragMode.NW or DragMode.SW)
+            {
+                x = _drag.X + _drag.W - size;
+            }
+
+            if (_drag.Mode is DragMode.NW or DragMode.NE)
+            {
+                y = _drag.Y + _drag.H - size;
+            }
+
+            w = h = size;
+        }
+
+        if (x == el.X && y == el.Y && w == el.W && h == el.H)
+        {
+            return;
+        }
+
+        (el.X, el.Y, el.W, el.H) = (x, y, w, h);
+        MarkDirty();
+        if ((DateTime.UtcNow - _lastRender).TotalMilliseconds > 60)
+        {
+            Render();
+        }
+    }
+
+    private void EndDrag()
+    {
+        if (_drag is null)
+        {
+            return;
+        }
+
+        _drag = null;
+        Render();
+    }
+
+    private double Snap(double value) => Session.Snap ? Math.Round(value * 2, MidpointRounding.AwayFromZero) / 2 : Math.Round(value, 2);
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (Selected is not { } el)
+        {
+            return;
+        }
+
+        var step = e.ShiftKey ? 5 : 0.5;
+        switch (e.Key)
+        {
+            case "ArrowLeft": el.X = Math.Round(el.X - step, 2); break;
+            case "ArrowRight": el.X = Math.Round(el.X + step, 2); break;
+            case "ArrowUp": el.Y = Math.Round(el.Y - step, 2); break;
+            case "ArrowDown": el.Y = Math.Round(el.Y + step, 2); break;
+            case "Delete" or "Backspace": Remove(el); return;
+            case "Escape": ClearSelection(); return;
+            default: return;
+        }
+
+        Changed();
+    }
+
+    // ---------- documents ----------
+
+    private void Save()
+    {
+        Store.Save(Doc!);
+        Session.Dirty = false;
+        _savedMessage = true;
+        if (Id != Doc!.Id)
+        {
+            Nav.NavigateTo($"edit/{Doc.Id}", replace: true);
+        }
+    }
+
+    private void NewDocument()
+    {
+        Session.Document = CreateDocument();
+        Session.Dirty = false;
+        Session.SelectedId = null;
+        _printResult = null;
+        _savedMessage = false;
+        if (Id is null)
+        {
+            Render();
+        }
+        else
+        {
+            Nav.NavigateTo(Nav.BaseUri);
+        }
+    }
+
+    private void DuplicateDocument()
+    {
+        var copy = Doc!.Clone();
+        copy.Id = new LabelDocument().Id;
+        copy.Created = copy.Modified = DateTimeOffset.Now;
+        copy.Fields.Number = Store.NextNumber();
+        Session.Document = copy;
+        Session.Dirty = true;
+        Session.SelectedId = null;
+        Nav.NavigateTo(Nav.BaseUri);
+    }
+
+    // ---------- printing ----------
+
+    private async Task Print(bool ignoreMismatch)
+    {
+        _printing = true;
+        _printResult = null;
+        StateHasChanged();
+        try
+        {
+            _printResult = await PrintService.PrintAsync(Doc!, SelectedPrinter?.Key, Math.Clamp(_copies, 1, 20), ignoreMismatch);
+        }
+        finally
+        {
+            _printing = false;
+        }
+    }
+
+    private string TranslateDetail(PrintResult result) => result.MessageKey == "perr.printerError"
+        ? string.Join(", ", result.Detail!.Split(", ").Select(L.Error))
+        : result.Detail!;
+
+    public void Dispose() => Registry.Changed -= OnPrinterChanged;
+}

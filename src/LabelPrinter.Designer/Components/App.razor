@@ -1,0 +1,55 @@
+﻿<!DOCTYPE html>
+<html lang="@_lang">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@BaseHref" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="icon" href="icons/tag.svg" type="image/svg+xml" />
+    <HeadOutlet @rendermode="PageRenderMode" />
+</head>
+
+<body>
+    <Routes @rendermode="PageRenderMode" Lang="@_lang" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string _lang = "de";
+
+    private string BaseHref => $"{HttpContext?.Request.PathBase}/";
+
+    private IComponentRenderMode? PageRenderMode
+        => HttpContext?.AcceptsInteractiveRouting() == false ? null : InteractiveServer;
+
+    protected override void OnInitialized()
+    {
+        var cookie = FirstCookie(HttpContext?.Request.Headers.Cookie.ToString(), "lang");
+        var accept = HttpContext?.Request.Headers.AcceptLanguage.ToString() ?? string.Empty;
+        _lang = cookie is "de" or "en" ? cookie : accept.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en" : "de";
+    }
+
+    /// <summary>
+    /// Browsers send the cookie with the longest path first. Behind Home Assistant ingress the cookie is
+    /// scoped to the ingress path, so it must win over an older one for "/" (Request.Cookies keeps the last).
+    /// </summary>
+    private static string? FirstCookie(string? header, string name)
+    {
+        foreach (var part in (header ?? string.Empty).Split([';', ','], StringSplitOptions.TrimEntries))
+        {
+            if (part.StartsWith(name + "=", StringComparison.Ordinal))
+            {
+                return part[(name.Length + 1)..];
+            }
+        }
+
+        return null;
+    }
+}

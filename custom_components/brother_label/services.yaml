@@ -1,0 +1,82 @@
+print_label:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: brother_label
+          multiple: true
+    title:
+      example: "Karnevalskostüme"
+      selector:
+        text:
+    number:
+      example: "12"
+      selector:
+        text:
+    contents:
+      example: "Clown, Pirat, Perücken"
+      selector:
+        text:
+          multiline: true
+    location:
+      example: "Keller · Regal 2"
+      selector:
+        text:
+    date:
+      selector:
+        text:
+    icon:
+      example: "drama"
+      selector:
+        text:
+    template:
+      selector:
+        select:
+          translation_key: template
+          options:
+            - classic
+            - number
+            - qr
+            - text
+            - compact
+    media:
+      selector:
+        select:
+          options:
+            - "62"
+            - "54"
+            - "50"
+            - "38"
+            - "29"
+            - "12"
+            - "62x100"
+            - "62x29"
+            - "52x29"
+            - "39x48"
+            - "38x90"
+            - "29x90"
+            - "29x42"
+            - "23x23"
+            - "17x87"
+            - "17x54"
+            - "d58"
+            - "d24"
+    length_mm:
+      selector:
+        number:
+          min: 20
+          max: 500
+          step: 5
+          unit_of_measurement: mm
+    copies:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 20
+          mode: box
+    ignore_media_mismatch:
+      default: false
+      selector:
+        boolean:

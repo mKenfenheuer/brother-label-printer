@@ -1,0 +1,31 @@
+name: Label Designer
+version: "1.0.0"
+slug: label_designer
+description: Design box labels and print them on Brother QL label printers
+url: https://github.com/mKenfenheuer/brother-label-printer
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 5080
+panel_icon: mdi:label-outline
+panel_title: Labels
+usb: true
+udev: true
+hassio_api: true
+homeassistant_api: true
+discovery:
+  - brother_label
+ports:
+  5080/tcp: null
+ports_description:
+  5080/tcp: Print server API for designers on other computers (optional)
+options:
+  name: Home Assistant
+  token: ""
+schema:
+  name: str
+  token: password?

@@ -1,0 +1,9 @@
+configuration:
+  name:
+    name: Name
+    description: Erscheint in der Integration und in anderen Designern, die dieses Add-on als Druckserver nutzen.
+  token:
+    name: API-Token
+    description: Optional. Leer lassen, um das erzeugte Token zu verwenden (steht im Add-on-Log).
+network:
+  5080/tcp: Druckserver-API für Designer auf anderen Rechnern (optional)

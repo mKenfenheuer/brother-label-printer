@@ -1,0 +1,33 @@
+﻿@inherits LayoutComponentBase
+@inject Loc L
+@inject NavigationManager Nav
+
+<header class="topbar">
+    <div class="brand">
+        <img src="icons/tag.svg" alt="" />
+        <span>@L["app.title"]</span>
+    </div>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">@L["nav.designer"]</NavLink>
+        <NavLink href="boxes">@L["nav.library"]</NavLink>
+        <NavLink href="printers">@L["nav.printers"]</NavLink>
+    </nav>
+    <div class="spacer"></div>
+    <PrinterBadge />
+    <a class="lang" href="@LanguageLink">@(L.German ? "EN" : "DE")</a>
+</header>
+
+<main>
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private string LanguageLink
+        => $"language/{(L.German ? "en" : "de")}?returnUrl={Uri.EscapeDataString(Nav.ToBaseRelativePath(Nav.Uri))}";
+}

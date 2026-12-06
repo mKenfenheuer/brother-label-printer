@@ -1,0 +1,53 @@
+@implements IDisposable
+@inject PrinterRegistry Registry
+@inject EditorSession Session
+@inject NavigationManager Nav
+@inject Loc L
+
+<a class="printer-badge button @CssClass" href="printers" title="@L["printer.manage"]">
+    <span class="dot"></span>
+    <span class="text">@Text</span>
+</a>
+
+@code {
+    private IDisposable? _watch;
+
+    private PrinterEntry? Printer => Registry.Find(Session.PrinterKey) ?? Registry.Default();
+
+    protected override void OnInitialized()
+    {
+        Registry.Changed += OnChanged;
+        _watch = Registry.Watch();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string CssClass => Printer?.Info.State switch
+    {
+        null or PrinterState.Offline => "offline",
+        PrinterState.Printing => "busy",
+        PrinterState.Ready => "ok",
+        _ => "warn",
+    };
+
+    private string Text
+    {
+        get
+        {
+            var count = Registry.Printers.Count;
+            if (Printer is not { } p)
+            {
+                return L["printer.none"];
+            }
+
+            var suffix = count > 1 ? $" (+{count - 1})" : string.Empty;
+            return $"{p.DisplayName} · {L.PrinterState(p.Info)}{suffix}";
+        }
+    }
+
+    public void Dispose()
+    {
+        Registry.Changed -= OnChanged;
+        _watch?.Dispose();
+    }
+}

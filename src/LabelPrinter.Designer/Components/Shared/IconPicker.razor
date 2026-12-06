@@ -1,0 +1,61 @@
+@inject IconCatalog Icons
+@inject Loc L
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal icon-picker" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <input class="search" placeholder="@L["icon.search"]" @bind="_query" @bind:event="oninput" />
+            <button class="ghost" @onclick="Close">@L["close"]</button>
+        </div>
+        <div class="modal-body">
+            @if (string.IsNullOrWhiteSpace(_query))
+            {
+                @foreach (var group in Icons.Groups)
+                {
+                    <h4>@L["icon.group." + group.Key]</h4>
+                    <div class="icon-grid">
+                        @foreach (var icon in group.Icons)
+                        {
+                            <IconButton Name="@icon" Selected="@(icon == Selected)" OnPick="Pick" />
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                var results = Icons.Search(_query);
+                @if (results.Count == 0)
+                {
+                    <p class="muted">@L["icon.none"]</p>
+                }
+                <div class="icon-grid">
+                    @foreach (var icon in results)
+                    {
+                        <IconButton Name="@icon" Selected="@(icon == Selected)" OnPick="Pick" />
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string _query = string.Empty;
+
+    private async Task Pick(string name)
+    {
+        await OnSelected.InvokeAsync(name);
+        await OnClose.InvokeAsync();
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+}

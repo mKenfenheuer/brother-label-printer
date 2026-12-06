@@ -1,0 +1,142 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Etikettendrucker verbinden",
+        "description": "Wie sind die Brother-QL-Drucker angeschlossen?",
+        "menu_options": {
+          "server": "Über einen Druckserver (Mac, Raspberry Pi, …)",
+          "usb": "Per USB an diesem Home-Assistant-Host"
+        }
+      },
+      "server": {
+        "title": "Druckserver",
+        "description": "Adresse des Druckservers oder Etiketten-Designers eingeben. Der Token steht beim Start im Log und im Designer auf der Seite „Drucker“.",
+        "data": {
+          "url": "URL",
+          "token": "Token"
+        },
+        "data_description": {
+          "url": "Zum Beispiel http://raspberrypi.local:5090 (Druckserver) oder http://macbook.local:5080 (Designer)."
+        }
+      },
+      "addon_confirm": {
+        "title": "Drucker an diesem Host",
+        "description": "Die USB-Drucker des Add-ons {name} hinzufügen?"
+      },
+      "reauth_confirm": {
+        "title": "Neuer Token",
+        "description": "Der Druckserver unter {url} lehnt den gespeicherten Token ab. Aktuellen Token eingeben.",
+        "data": {
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Der Druckserver ist nicht erreichbar.",
+      "invalid_auth": "Der Token ist falsch."
+    },
+    "abort": {
+      "already_configured": "Dieser Druckserver ist bereits eingerichtet.",
+      "cannot_connect": "Das Add-on ist nicht erreichbar.",
+      "addon_missing": "USB-Drucker am Home-Assistant-Host steuert das Add-on Label Designer. Das Repository {repository} unter Einstellungen → Add-ons → Add-on-Store → Repositories hinzufügen, Label Designer installieren und starten, dann diesen Assistenten erneut ausführen.",
+      "reauth_successful": "Der Token wurde aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Seitenleiste",
+        "description": "Optional: Adresse eines Etiketten-Designers außerhalb von Home Assistant. Er erscheint dann als „Labels“ in der Seitenleiste. Leer lassen, wenn das Add-on genutzt wird; es hat einen eigenen Eintrag.",
+        "data": {
+          "designer_url": "Designer-URL"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ready": "Bereit",
+          "printing": "Druckt",
+          "no_media": "Keine Rolle",
+          "error": "Fehler",
+          "offline": "Nicht erreichbar"
+        }
+      },
+      "loaded_roll": {
+        "name": "Eingelegte Rolle"
+      }
+    }
+  },
+  "selector": {
+    "template": {
+      "options": {
+        "classic": "Klassisch",
+        "number": "Große Nummer",
+        "qr": "Mit QR-Code",
+        "text": "Nur Text",
+        "compact": "Kompakt"
+      }
+    }
+  },
+  "services": {
+    "print_label": {
+      "name": "Etikett drucken",
+      "description": "Druckt ein Kistenetikett aus einer Vorlage.",
+      "fields": {
+        "device_id": {
+          "name": "Drucker",
+          "description": "Ein oder mehrere Etikettendrucker."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Große Überschrift, z. B. Karnevalskostüme."
+        },
+        "number": {
+          "name": "Nummer",
+          "description": "Kistennummer."
+        },
+        "contents": {
+          "name": "Inhalt",
+          "description": "Was in der Kiste liegt."
+        },
+        "location": {
+          "name": "Lagerort",
+          "description": "Wo die Kiste steht."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Gedruckter Datumstext."
+        },
+        "icon": {
+          "name": "Symbol",
+          "description": "Lucide-Symbolname, z. B. utensils, shirt, snowflake, drama (siehe lucide.dev)."
+        },
+        "template": {
+          "name": "Vorlage",
+          "description": "Layout des Etiketts. Standard: Klassisch (Kompakt bei schmalem Band)."
+        },
+        "media": {
+          "name": "Rolle",
+          "description": "Etikettenrolle. Standard: die eingelegte Rolle."
+        },
+        "length_mm": {
+          "name": "Länge",
+          "description": "Etikettenlänge bei Endlosrollen. Standard: 100 mm."
+        },
+        "copies": {
+          "name": "Anzahl",
+          "description": "Anzahl der Etiketten."
+        },
+        "ignore_media_mismatch": {
+          "name": "Rollenabweichung ignorieren",
+          "description": "Auch drucken, wenn eine andere Rolle eingelegt ist."
+        }
+      }
+    }
+  },
+  "exceptions": {}
+}

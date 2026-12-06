@@ -1,0 +1,21 @@
+[Unit]
+Description=Print server for Brother QL label printers
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=labelprinter
+Group=labelprinter
+SupplementaryGroups=plugdev
+WorkingDirectory=/opt/labelprint-server
+ExecStart=/opt/labelprint-server/LabelPrinter.PrintServer
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5090
+Environment=DataDir=/var/lib/labelprint-server
+Environment=DOTNET_gcServer=0
+StateDirectory=labelprint-server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

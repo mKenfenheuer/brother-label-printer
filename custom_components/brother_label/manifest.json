@@ -1,0 +1,14 @@
+{
+  "domain": "brother_label",
+  "name": "Brother Label Printer",
+  "codeowners": ["@mKenfenheuer"],
+  "config_flow": true,
+  "dependencies": ["http"],
+  "after_dependencies": ["hassio", "frontend"],
+  "documentation": "https://github.com/mKenfenheuer/brother-label-printer",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/mKenfenheuer/brother-label-printer/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

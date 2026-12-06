@@ -1,0 +1,215 @@
+@page "/printers"
+@implements IDisposable
+@inject PrinterRegistry Registry
+@inject ServerIdentity Identity
+@inject EditorSession Session
+@inject Loc L
+
+<PageTitle>@L["nav.printers"] · @L["app.title"]</PageTitle>
+
+<div class="printers-page">
+    <div class="toolbar">
+        <h2>@L["nav.printers"]</h2>
+        <div class="spacer"></div>
+        <button @onclick="Refresh" disabled="@_refreshing"><img src="icons/refresh-cw.svg" alt="" /> @L["printer.refresh"]</button>
+    </div>
+
+    @if (Registry.Backends.Count == 0)
+    {
+        <p class="muted pad">@L["printers.empty"]</p>
+    }
+
+    <div class="backend-list">
+        @foreach (var backend in Registry.Backends)
+        {
+            var b = backend;
+            <section class="backend">
+                <header>
+                    <img src="icons/@(b.IsLocal ? "usb" : "server").svg" alt="" />
+                    <div>
+                        <strong>@b.Name</strong>
+                        <div class="muted small">@Describe(b)</div>
+                    </div>
+                    <div class="spacer"></div>
+                    @if (b.Connection is { Source: ServerSource.User } connection)
+                    {
+                        <button class="ghost danger-text" @onclick="() => Registry.RemoveServer(connection.Id)">@L["printers.remove"]</button>
+                    }
+                </header>
+
+                @if (b.Error is { } error && error != "disabled")
+                {
+                    <div class="notice error">@L["perr." + error]</div>
+                }
+
+                @if (b.Printers.Count == 0)
+                {
+                    <p class="muted">@L["printers.noneOnServer"]</p>
+                }
+                else
+                {
+                    <table>
+                        <thead>
+                            <tr><th>@L["printers.printer"]</th><th>@L["printers.state"]</th><th>@L["printer.loaded"]</th><th>@L["printers.serial"]</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in b.Printers)
+                            {
+                                var key = $"{b.Key}/{p.Id}";
+                                <tr>
+                                    <td><strong>@p.Name</strong><div class="muted small">@p.Model</div></td>
+                                    <td><span class="state @p.State.ToString().ToLowerInvariant()">@L.PrinterState(p)</span></td>
+                                    <td>@(p.MediaName ?? "–")</td>
+                                    <td class="mono">@p.Serial</td>
+                                    <td>
+                                        @if (Session.PrinterKey == key)
+                                        {
+                                            <span class="badge ok">@L["printers.selected"]</span>
+                                        }
+                                        else
+                                        {
+                                            <button class="small" @onclick="() => Session.PrinterKey = key">@L["printers.select"]</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        }
+    </div>
+
+    <div class="printer-forms">
+        <section class="backend">
+            <h3>@L["printers.add"]</h3>
+            <p class="hint">@L["printers.addHint"]</p>
+            <label>@L["printers.name"]
+                <input @bind="_name" placeholder="@L["printers.namePlaceholder"]" />
+            </label>
+            <label>URL
+                <input @bind="_url" placeholder="http://raspberrypi.local:5090" />
+            </label>
+            <label>Token
+                <input @bind="_token" type="password" autocomplete="off" />
+            </label>
+            <button class="primary" disabled="@(_testing || string.IsNullOrWhiteSpace(_url))" @onclick="AddServer">@L["printers.connect"]</button>
+            @if (_addError is not null)
+            {
+                <p class="notice error">@_addError</p>
+            }
+        </section>
+
+        @if (!HomeAssistantLink.IsAddon && Registry.Backends.Any(b => b.IsLocal))
+        {
+            <section class="backend">
+                <h3>@L["printers.thisServer"]</h3>
+                <p class="hint">@L["printers.thisServerHint"]</p>
+                <dl>
+                    <dt>@L["printers.name"]</dt>
+                    <dd>@Identity.Name</dd>
+                    <dt>URL</dt>
+                    <dd class="mono">http://@(System.Net.Dns.GetHostName()):@Port</dd>
+                    <dt>Token</dt>
+                    <dd class="mono">
+                        @if (_showToken)
+                        {
+                            @Identity.Token
+                        }
+                        else
+                        {
+                            <button class="small" @onclick="() => _showToken = true">@L["printers.showToken"]</button>
+                        }
+                    </dd>
+                </dl>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    [Inject]
+    private IConfiguration Configuration { get; set; } = default!;
+
+    private IDisposable? _watch;
+    private bool _refreshing;
+    private bool _testing;
+    private bool _showToken;
+    private string _name = string.Empty;
+    private string _url = string.Empty;
+    private string _token = string.Empty;
+    private string? _addError;
+
+    private string Port => new Uri((Configuration["Urls"] ?? "http://0.0.0.0:5080").Split(';')[0].Replace("0.0.0.0", "localhost").Replace("*", "localhost").Replace("+", "localhost")).Port.ToString();
+
+    protected override void OnInitialized()
+    {
+        Registry.Changed += OnChanged;
+        _watch = Registry.Watch();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string Describe(IPrinterBackend b) => b switch
+    {
+        { IsLocal: true } => L["printers.local"],
+        { Connection.Source: ServerSource.HomeAssistant } => $"{L["printers.viaHa"]} · {b.Connection.Url}",
+        { Connection.Source: ServerSource.Config } => $"{L["printers.viaConfig"]} · {b.Connection.Url}",
+        _ => b.Connection?.Url ?? string.Empty,
+    };
+
+    private async Task Refresh()
+    {
+        _refreshing = true;
+        await Registry.RefreshAllAsync();
+        _refreshing = false;
+    }
+
+    private async Task AddServer()
+    {
+        _addError = null;
+        var url = _url.Trim();
+        if (!url.StartsWith("http://") && !url.StartsWith("https://"))
+        {
+            url = "http://" + url;
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        {
+            _addError = L["printers.badUrl"];
+            return;
+        }
+
+        var connection = new ServerConnection { Name = _name.Trim(), Url = url, Token = _token.Trim() };
+        _testing = true;
+        try
+        {
+            using var probe = new RemotePrinterBackend(connection);
+            await probe.RefreshAsync(CancellationToken.None);
+            if (probe.Error is "unreachable" or "unauthorized")
+            {
+                _addError = L["perr." + probe.Error];
+                return;
+            }
+
+            if (probe.ServerId == Identity.ServerId)
+            {
+                _addError = L["printers.isSelf"];
+                return;
+            }
+        }
+        finally
+        {
+            _testing = false;
+        }
+
+        Registry.AddServer(connection);
+        _name = _url = _token = string.Empty;
+    }
+
+    public void Dispose()
+    {
+        Registry.Changed -= OnChanged;
+        _watch?.Dispose();
+    }
+}

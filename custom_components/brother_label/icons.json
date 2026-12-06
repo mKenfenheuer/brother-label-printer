@@ -1,0 +1,24 @@
+{
+  "entity": {
+    "sensor": {
+      "status": {
+        "default": "mdi:printer",
+        "state": {
+          "ready": "mdi:printer-check",
+          "printing": "mdi:printer-pos",
+          "no_media": "mdi:printer-alert",
+          "error": "mdi:printer-alert",
+          "offline": "mdi:printer-off"
+        }
+      },
+      "loaded_roll": {
+        "default": "mdi:label-multiple-outline"
+      }
+    }
+  },
+  "services": {
+    "print_label": {
+      "service": "mdi:label-outline"
+    }
+  }
+}

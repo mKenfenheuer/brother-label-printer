@@ -1,0 +1,142 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect label printers",
+        "description": "How are the Brother QL printers connected?",
+        "menu_options": {
+          "server": "Through a print server (Mac, Raspberry Pi, …)",
+          "usb": "Via USB on this Home Assistant host"
+        }
+      },
+      "server": {
+        "title": "Print server",
+        "description": "Enter the address of the print server or label designer. The token appears in its log at startup and on the designer's Printers page.",
+        "data": {
+          "url": "URL",
+          "token": "Token"
+        },
+        "data_description": {
+          "url": "For example http://raspberrypi.local:5090 (print server) or http://macbook.local:5080 (designer)."
+        }
+      },
+      "addon_confirm": {
+        "title": "Printers on this host",
+        "description": "Add the USB printers of the {name} add-on?"
+      },
+      "reauth_confirm": {
+        "title": "New token",
+        "description": "The print server at {url} rejects the stored token. Enter the current token.",
+        "data": {
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The print server is unreachable.",
+      "invalid_auth": "The token is wrong."
+    },
+    "abort": {
+      "already_configured": "This print server is already set up.",
+      "cannot_connect": "The add-on is unreachable.",
+      "addon_missing": "USB printers on the Home Assistant host are driven by the Label Designer add-on. Add the add-on repository {repository} under Settings → Add-ons → Add-on store → Repositories, install and start Label Designer, then run this wizard again.",
+      "reauth_successful": "The token has been updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sidebar",
+        "description": "Optional: address of a label designer that runs outside Home Assistant. It then appears as \"Labels\" in the sidebar. Leave empty when you use the add-on, which has its own sidebar entry.",
+        "data": {
+          "designer_url": "Designer URL"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ready": "Ready",
+          "printing": "Printing",
+          "no_media": "No roll",
+          "error": "Error",
+          "offline": "Offline"
+        }
+      },
+      "loaded_roll": {
+        "name": "Loaded roll"
+      }
+    }
+  },
+  "selector": {
+    "template": {
+      "options": {
+        "classic": "Classic",
+        "number": "Big number",
+        "qr": "With QR code",
+        "text": "Text only",
+        "compact": "Compact"
+      }
+    }
+  },
+  "services": {
+    "print_label": {
+      "name": "Print label",
+      "description": "Prints a box label from a template.",
+      "fields": {
+        "device_id": {
+          "name": "Printer",
+          "description": "One or more label printers."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Large heading, e.g. the box contents category."
+        },
+        "number": {
+          "name": "Number",
+          "description": "Box number."
+        },
+        "contents": {
+          "name": "Contents",
+          "description": "What is in the box."
+        },
+        "location": {
+          "name": "Location",
+          "description": "Where the box is stored."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Printed date text."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Lucide icon name, e.g. utensils, shirt, snowflake, drama (see lucide.dev)."
+        },
+        "template": {
+          "name": "Template",
+          "description": "Layout of the label. Default: classic (compact on narrow tape)."
+        },
+        "media": {
+          "name": "Roll",
+          "description": "Label roll. Default: the roll loaded in the printer."
+        },
+        "length_mm": {
+          "name": "Length",
+          "description": "Label length on endless rolls. Default: 100 mm."
+        },
+        "copies": {
+          "name": "Copies",
+          "description": "Number of labels."
+        },
+        "ignore_media_mismatch": {
+          "name": "Ignore roll mismatch",
+          "description": "Print even if a different roll is loaded."
+        }
+      }
+    }
+  },
+  "exceptions": {}
+}

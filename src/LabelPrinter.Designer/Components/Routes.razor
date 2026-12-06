@@ -1,0 +1,14 @@
+﻿@inject Loc L
+
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+    </Found>
+</Router>
+
+@code {
+    [Parameter]
+    public string Lang { get; set; } = "de";
+
+    protected override void OnParametersSet() => L.German = Lang != "en";
+}
